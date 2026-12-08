@@ -44,12 +44,12 @@ class Sky:
     space: RGB = (0.004, 0.0015, 0.02)
     nebula: tuple[RGB, RGB, RGB] = ((0.09, 0.02, 0.2), (0.02, 0.05, 0.16), (0.45, 0.12, 0.35))
     nebula_strength: float = 0.3
-    nebula_scale: float = 170.0  # world units per noise feature, on the nebula plane
+    nebula_scale: float = 255.0  # world units per noise feature, on the nebula plane
     star_brightness: float = 1.0
     star_tint: RGB = (1.0, 1.0, 1.0)
     star_tint_amount: float = 0.0
     galaxy_tint: RGB = (0.55, 0.65, 1.0)
-    galaxy_chance: float = 0.6  # per galaxy slot (one every 450 world units of scroll)
+    galaxy_chance: float = 0.6  # per galaxy slot (one every 675 world units of scroll)
     seed: float = 0.0  # different star, nebula and galaxy layouts
 
 

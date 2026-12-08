@@ -3,7 +3,7 @@
 
 #include "sky.hlsli"
 
-static const float NEBULA_DEPTH = 700.0;
+static const float NEBULA_DEPTH = 1050.0;
 
 // Domain-warped fbm clouds (warped twice), coloured by how much they were warped.
 float3 nebula(float2 u)

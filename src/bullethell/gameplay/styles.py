@@ -11,19 +11,19 @@ SHOT_Z = 0.3
 
 
 def orb(color: tuple[float, float, float]) -> BulletStyle:
-    """Round bullet (5-voxel ball, 1 unit across), tumbling so its band shows."""
+    """Round bullet (5-voxel ball, 0.9 units across), tumbling so its band shows."""
     return BulletStyle(
-        "orb", radius=0.45, scale=0.2, color=color, emission=0.5, spin=5.0, z=BULLET_Z
+        "orb", radius=0.4, scale=0.18, color=color, emission=0.5, spin=5.0, z=BULLET_Z
     )
 
 
 def needle(color: tuple[float, float, float]) -> BulletStyle:
-    """Long thin bullet (1.2 x 0.5 units), pointing where it flies; a capsule hitbox."""
+    """Long thin bullet (1.1 x 0.45 units), pointing where it flies; a capsule hitbox."""
     return BulletStyle(
         "needle",
-        radius=0.24,
-        half_length=0.36,
-        scale=0.17,
+        radius=0.21,
+        half_length=0.33,
+        scale=0.155,
         color=color,
         emission=0.6,
         z=BULLET_Z,

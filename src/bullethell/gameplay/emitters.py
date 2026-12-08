@@ -185,7 +185,7 @@ class Emitter:
     def angle_to_player(self) -> float:
         x, y = self.position
         player = self.world.player
-        return math.atan2(player.y - y, player.x - x)
+        return math.atan2(player.hit_y - y, player.x - x)
 
     def fire(
         self,

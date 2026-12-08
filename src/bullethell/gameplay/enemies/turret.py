@@ -30,7 +30,7 @@ class Turret(Enemy):
         patterns: Sequence[Pattern],
         *,
         start_y: float = 27.0,
-        enter: int = 50,
+        enter: int = 75,
         hold: int | None = 480,
         rest: int = 30,
         spin: float = 0.5,

@@ -17,8 +17,8 @@ FAR = 1.0e6  # stand-in position for enemies that cannot be hit yet
 class EnemyGroup:
     """The live enemies, and their hitboxes as arrays for vectorized collision.
 
-    Enemies outside the playfield (entering or leaving) cannot be hit: their array position is
-    parked far away, so no special case reaches the collision code.
+    Enemies off screen (entering or leaving, outside ``Playfield.view``) cannot be hit: their
+    array position is parked far away, so no special case reaches the collision code.
     """
 
     def __init__(self, capacity: int = 128) -> None:
@@ -48,8 +48,7 @@ class EnemyGroup:
         """Copy positions and radii into the arrays; returns the member count."""
         n = len(self.members)
         if n:
-            hw, hh = field.half_width, field.half_height
-            inside = [abs(e.x) <= hw and abs(e.y) <= hh for e in self.members]
+            inside = [field.in_view(e.x, e.y) for e in self.members]
             self.x[:n] = [e.x if ok else FAR for e, ok in zip(self.members, inside, strict=True)]
             self.y[:n] = [e.y if ok else FAR for e, ok in zip(self.members, inside, strict=True)]
             self.radius[:n] = [e.radius for e in self.members]

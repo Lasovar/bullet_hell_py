@@ -91,3 +91,12 @@ class Camera:
         points. Cold path (layout), not per entity."""
         clip = np.c_[points, np.ones(len(points))] @ self.view_proj(aspect).T
         return clip[:, :2] / clip[:, 3:4]
+
+    def unproject(self, ndc: np.ndarray, aspect: float, z: float = 0.0) -> np.ndarray:
+        """World ``(N, 2)`` points of the plane at height ``z`` seen at NDC ``(N, 2)`` positions
+        (where each pixel's view ray meets the plane). Cold path (layout)."""
+        inv = np.linalg.inv(self.view_proj(aspect).astype(np.float64))
+        far = np.c_[ndc, np.ones(len(ndc)), np.ones(len(ndc))] @ inv.T
+        rays = far[:, :3] / far[:, 3:4] - self.eye
+        t = (z - self.eye[2]) / rays[:, 2]
+        return (self.eye + t[:, None] * rays)[:, :2]

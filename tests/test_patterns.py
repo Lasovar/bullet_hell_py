@@ -46,7 +46,7 @@ def test_aimed_burst_heads_at_the_player() -> None:
     world.player.x = 7.0
     world.fire(Point(0.0, 15.0), AimedBurst(count=5, spread=0.6, rows=2, bursts=1))
     pool = world.bullets
-    want = math.atan2(world.player.y - 15.0, 7.0)
+    want = math.atan2(world.player.hit_y - 15.0, 7.0)  # at the hitbox
     offsets = pool.angle[: pool.count] - want
     assert pool.count == 10 and np.all(np.abs(offsets) <= 0.3 + 1e-6)
 
@@ -59,7 +59,7 @@ def test_converge_brakes_then_turns_on_the_player() -> None:
     for _ in range(15):
         world.step(NO_INPUT)
     p = world.player
-    to_player = np.arctan2(p.y - pool.y[:8], p.x - pool.x[:8])
+    to_player = np.arctan2(p.hit_y - pool.y[:8], p.x - pool.x[:8])
     assert np.all(pool.speed[:8] > 0.0)
     assert np.all(np.cos(pool.angle[:8] - to_player) > 0.99)
 

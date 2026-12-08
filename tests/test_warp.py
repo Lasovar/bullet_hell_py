@@ -53,7 +53,7 @@ def test_player_glides_home_cannot_shoot_or_be_hit_during_a_warp() -> None:
     shoot.held[Action.SHOOT] = True
     for _ in range(Warp.PEAK):
         world.step(shoot)
-        world.fire(Point(world.player.x, world.player.y), Ring(count=8, bursts=1))
+        world.fire(Point(world.player.x, world.player.hit_y), Ring(count=8, bursts=1))
     p = world.player
     assert world.shots.count == 0 and p.lives == Player.LIVES
     assert abs(p.x - p.spawn_point[0]) < 0.1 and abs(p.y - p.spawn_point[1]) < 0.1

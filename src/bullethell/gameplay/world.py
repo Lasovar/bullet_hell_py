@@ -43,7 +43,7 @@ class World:
     SHOTS = 1024  # player shot capacity
     ENEMIES = 128
     GRAZE_POINTS = 20
-    CRUISE = 8.0  # world units per second the ship flies forward (the background scroll)
+    CRUISE = 12.0  # world units per second the ship flies forward (the background scroll)
 
     def __init__(self, seed: int, stage: Stage | None = None, field: Playfield | None = None):
         self.field = field or Playfield()
@@ -139,7 +139,7 @@ class World:
         self.player.update(input, self)
         self.enemies.update(self)
         self.scheduler.run()
-        self.bullets.target = (self.player.x, self.player.y)
+        self.bullets.target = (self.player.x, self.player.hit_y)  # aimed bullets: the hitbox
         self.bullets.update()
         self.shots.update()
         self._collide()
@@ -178,7 +178,7 @@ class World:
                 pool.angle[:n],
                 pool.half_length[:n],
                 player.x,
-                player.y,
+                player.hit_y,
                 self._d2[:n],
                 self._capsule[:, :n],
             )
@@ -205,7 +205,7 @@ class World:
                 e.x[:n_enemies],
                 e.y[:n_enemies],
                 player.x,
-                player.y,
+                player.hit_y,
                 self._d2[:n_enemies],
                 self._tmp[:n_enemies],
             )

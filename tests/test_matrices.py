@@ -50,3 +50,24 @@ def test_camera_fit_frames_the_playfield_between_margins(aspect: float) -> None:
     assert top <= 0.85 + 1e-3 and bottom >= -0.95 - 1e-3 and width <= 0.95 + 1e-3
     assert top + bottom == pytest.approx(0.85 - 0.95, abs=1e-3)  # centred between the margins
     assert top == pytest.approx(0.85, abs=1e-3) or width == pytest.approx(0.95, abs=1e-3)
+
+
+@pytest.mark.parametrize("aspect", [16 / 9, 16 / 10])
+def test_the_playfield_view_covers_the_screen_so_bullets_leave_it_before_despawning(
+    aspect: float,
+) -> None:
+    from bullethell.gameplay.playfield import Playfield
+    from bullethell.gameplay.styles import BULLET_Z
+    from bullethell.scenes.world_view import CAMERA_BOTTOM, CAMERA_SIDE, camera_top
+
+    field = Playfield()
+    cam = Camera()
+    cam.fit(field.half_width, field.half_height, aspect, top=camera_top(),
+            bottom=CAMERA_BOTTOM, side=CAMERA_SIDE)  # fmt: skip
+    corners = np.array([[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]])
+    for z in (0.0, BULLET_Z):
+        seen = cam.unproject(corners, aspect, z)
+        x0, y0, x1, y1 = field.view
+        assert np.all((seen[:, 0] >= x0) & (seen[:, 0] <= x1))
+        assert np.all((seen[:, 1] >= y0) & (seen[:, 1] <= y1))
+    assert field.entry_y > field.view[3]  # enemies appear from off screen

@@ -24,15 +24,16 @@ FOCUS_ANGLE = np.full(4, UP, dtype=np.float32)
 
 
 class Player:
-    SPEED, FOCUS_SPEED = 34.0, 14.0  # world units per second
+    SPEED, FOCUS_SPEED = 42.0, 17.0  # world units per second
     #: Pose that shows where the ship is going: bank (roll) and nose lean (yaw) for sideways,
     #: nose down flying forward / up flying back (pitch). Eased so it reads as momentum.
     BANK, LEAN, PITCH = 0.6, 0.16, 0.3
     EASE = 0.22  # fraction of the way to the target pose per tick
     BODY = 1.8  # keeps the visible ship inside the field
-    HITBOX = 0.75  # the fuselage; shown by the glowing core drawn on the ship
-    GRAZE = 2.1  # bullets passing this close score a graze
-    SHOT_SPEED = 90.0
+    HITBOX = 0.5  # shown by the glowing core drawn on the ship
+    HITBOX_Y = -1.1  # the hitbox sits towards the back of the ship
+    GRAZE = 2.0  # bullets passing this close to the hitbox score a graze
+    SHOT_SPEED = 120.0
     FIRE_EVERY = 4  # ticks between volleys
     LIVES = 3
     INVULNERABLE = 150  # ticks after a hit
@@ -56,6 +57,11 @@ class Player:
 
     def _state(self) -> tuple[float, ...]:
         return (self.x, self.y, self.roll, self.pitch, self.lean, self.thrust)
+
+    @property
+    def hit_y(self) -> float:
+        """Centre of the hitbox (and graze ring): behind the ship's centre."""
+        return self.y + self.HITBOX_Y
 
     @property
     def alive(self) -> bool:

@@ -52,21 +52,32 @@ def bullet_at(world: World, x: float, y: float) -> None:
 def test_hit_costs_a_ship_clears_bullets_and_grants_invulnerability() -> None:
     world, idle = World(1), InputState({})
     p = world.player
-    bullet_at(world, p.x, p.y)
+    bullet_at(world, p.x, p.hit_y)
     bullet_at(world, 10.0, 10.0)
     world.step(idle)
     assert world.events.player_hit and p.lives == Player.LIVES - 1
     assert world.bullets.count == 0 and p.invulnerable == Player.INVULNERABLE
     assert (p.x, p.y) == p.spawn_point
-    bullet_at(world, p.x, p.y)
+    bullet_at(world, p.x, p.hit_y)
     world.step(idle)
     assert not world.events.player_hit and p.lives == Player.LIVES - 1
+
+
+def test_the_hitbox_is_at_the_back_of_the_ship() -> None:
+    world, idle = World(1), InputState({})
+    p = world.player
+    bullet_at(world, p.x, p.y + 1.0)  # over the nose: misses (and grazes)
+    world.step(idle)
+    assert not world.events.player_hit and world.grazes == 1
+    bullet_at(world, p.x, p.y + Player.HITBOX_Y - 0.6)  # just behind the core: hits
+    world.step(idle)
+    assert world.events.player_hit
 
 
 def test_graze_scores_once_per_bullet() -> None:
     world, idle = World(1), InputState({})
     p = world.player
-    bullet_at(world, p.x + 1.8, p.y)  # outside the hitbox (0.75 + 0.45), inside the graze ring
+    bullet_at(world, p.x + 1.5, p.hit_y)  # outside the hitbox (0.5 + 0.4), inside the graze ring
     for _ in range(5):
         world.step(idle)
     assert world.grazes == 1 and world.score == World.GRAZE_POINTS and p.lives == Player.LIVES
@@ -76,7 +87,7 @@ def test_game_over_freezes_the_world() -> None:
     world, idle = World(1), InputState({})
     for _ in range(Player.LIVES):
         world.player.invulnerable = 0
-        bullet_at(world, world.player.x, world.player.y)
+        bullet_at(world, world.player.x, world.player.hit_y)
         world.step(idle)
     assert world.game_over
     tick = world.tick
@@ -102,9 +113,9 @@ def test_shots_destroy_an_enemy_score_it_and_stop_its_patterns() -> None:
     assert all(task.owner is not turret for task in world.scheduler.tasks)
 
 
-def test_enemies_outside_the_field_cannot_be_hit_and_escapes_score_nothing() -> None:
+def test_enemies_off_screen_cannot_be_hit_and_escapes_score_nothing() -> None:
     world = World(1)
-    y = world.field.half_height + 1.5  # above the field, still inside the shots' bounds
+    y = world.field.view[3] + 1.5  # above the screen, still inside the shots' bounds
     grunt = world.spawn(Grunt((0.0, y), (0.0, y), (0.0, y), duration=30))
     world.shots.spawn(0.0, y, math.pi / 2, 0.0, PINK_ORB)  # parked on top of it
     for _ in range(31):
@@ -116,7 +127,7 @@ def test_enemies_outside_the_field_cannot_be_hit_and_escapes_score_nothing() -> 
 def test_enemy_bodies_hurt() -> None:
     world = World(1)
     p = world.player
-    world.spawn(Grunt((p.x, p.y), (p.x, p.y), (p.x, p.y), duration=100))
+    world.spawn(Grunt((p.x, p.hit_y), (p.x, p.hit_y), (p.x, p.hit_y), duration=100))
     world.step(InputState({}))
     assert world.events.player_hit
 

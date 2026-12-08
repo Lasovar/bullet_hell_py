@@ -2,7 +2,7 @@
 level's script returns once its last wave is cleared (``levels.campaign`` strings them together).
 
 Positions are fractions of the playfield (``hw``, ``hh`` = half width/height), so the scripts
-follow the field's size; enemies enter from just above the top edge.
+follow the field's size; enemies enter from above the top of the screen.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 
 def _top(w: World) -> float:
-    return w.field.half_height + 4.0
+    return w.field.entry_y
 
 
 def _swoop(
@@ -42,7 +42,7 @@ def _swoop(
             Grunt(
                 (side * (0.55 * hw - i * 1.2), _top(w)),
                 (side * 0.1 * hw, -0.75 * hh),
-                (-side * (hw + 6.0), 0.55 * hh),
+                (-side * (w.field.view[2] + 6.0), 0.55 * hh),  # off the side of the screen
                 fire_at=fire_at,
                 pattern=burst,
             )
@@ -115,5 +115,5 @@ def stress(w: World) -> Script:
         for col in range(10):
             x = -hw + 3.0 + col * (2.0 * hw - 6.0) / 9.0
             y = hh - 3.0 - row * 3.5
-            w.spawn(Turret(x, y, [ring], start_y=_top(w), hold=None, rest=20, hp=float("inf")))
+            w.spawn(Turret(x, y, [ring], start_y=_top(w), hold=None, rest=42, hp=float("inf")))
             yield None

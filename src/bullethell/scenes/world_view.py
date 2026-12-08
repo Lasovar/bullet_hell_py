@@ -30,7 +30,11 @@ from bullethell.render.renderer import BackgroundParams, InstanceStream, Lightin
 from bullethell.scenes.skies import SKIES
 
 ENEMY_ROWS = 64  # per enemy mesh
-RAIL_VOXEL = 0.3
+RAIL_VOXEL = 0.35
+RAIL_DOTS = 4  # the edge line between the corner brackets: one voxel in every RAIL_DOTS
+BRACKET = 10  # corner bracket arm length, voxels
+#: Camera framing (NDC margins): the field fits under the HUD strip with room around it.
+CAMERA_BOTTOM, CAMERA_SIDE = 0.05, 0.05
 #: HUD strip above the field (UI pixels of the 240-line screen, see ``render.text``).
 HUD_STRIP = 16
 #: Player rows: ship, hitbox core, two engine flames.
@@ -54,23 +58,36 @@ def rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:
 
 
 def frame_rails(half_width: float, half_height: float, size: float = RAIL_VOXEL) -> np.ndarray:
-    """Instance rows for a voxel frame just outside the playfield edge."""
+    """Instance rows marking the field's edge, just outside it: corner brackets and a faint
+    dotted line between them. Only the player is held inside; bullets and enemies fly past."""
     w, h = half_width + size / 2.0, half_height + size / 2.0
     xs = np.arange(-w, w + size / 2.0, size)
     ys = np.arange(-h + size, h - size / 2.0, size)
+    ix, iy = np.arange(len(xs)), np.arange(len(ys)) + 1  # steps from the left/bottom corner
+    x_arm = np.minimum(ix, len(xs) - 1 - ix) < BRACKET
+    y_arm = np.minimum(iy, len(ys) + 1 - iy) < BRACKET
     points = np.concatenate(
         [
-            np.c_[xs, np.full_like(xs, -h)],
-            np.c_[xs, np.full_like(xs, h)],
-            np.c_[np.full_like(ys, -w), ys],
-            np.c_[np.full_like(ys, w), ys],
+            np.c_[xs, np.full_like(xs, -h), x_arm, ix],
+            np.c_[xs, np.full_like(xs, h), x_arm, ix],
+            np.c_[np.full_like(ys, -w), ys, y_arm, iy],
+            np.c_[np.full_like(ys, w), ys, y_arm, iy],
         ]
     )
+    arm = points[:, 2] > 0
+    points = points[arm | (points[:, 3] % RAIL_DOTS == 0)]
+    arm = points[:, 2] > 0
     rows = new_instances(len(points), size)
     rows[:, X], rows[:, Y], rows[:, Z] = points[:, 0], points[:, 1], -0.6
     rows[:, R : B + 1] = (0.25, 0.3, 0.9)
-    rows[:, EMISSION] = 0.5
+    rows[:, EMISSION] = np.where(arm, 0.45, 0.12)
+    rows[~arm, SCALE] = size * 0.6
     return rows
+
+
+def camera_top() -> float:
+    """Top margin (NDC): the HUD strip (120 UI pixels per half-screen) plus a gap."""
+    return HUD_STRIP / 120.0 + 0.03
 
 
 class WorldView:
@@ -115,9 +132,13 @@ class WorldView:
     def fit_camera(self, aspect: float) -> None:
         if aspect != self._aspect:
             field = self.world.field
-            top = HUD_STRIP / 120.0 + 0.03  # NDC: 120 UI pixels per half-screen
             self.camera.fit(
-                field.half_width, field.half_height, aspect, top=top, bottom=0.05, side=0.05
+                field.half_width,
+                field.half_height,
+                aspect,
+                top=camera_top(),
+                bottom=CAMERA_BOTTOM,
+                side=CAMERA_SIDE,
             )
             self._aspect = aspect
 
@@ -136,10 +157,7 @@ class WorldView:
         self.lighting.point_count = 1 if world.player.alive else 0
         renderer.set_lighting(self.lighting)
         renderer.draw_background(self.background)
-        renderer.set_clip_rect(world.field.rect)
-        renderer.draw_instances(
-            self.meshes.get("cube"), self.rail_stream, len(self.rails), clip=False
-        )
+        renderer.draw_instances(self.meshes.get("cube"), self.rail_stream, len(self.rails))
 
         self._draw_enemies(renderer, alpha)
         self._draw_player(renderer, pose, flicker, alpha)
@@ -211,7 +229,7 @@ class WorldView:
         flames[:, EMISSION] = 1.0 + 2.5 * thrust
 
         focused = player.focused
-        rows[CORE, X], rows[CORE, Y], rows[CORE, YAW] = x, y, t * 2.0
+        rows[CORE, X], rows[CORE, Y], rows[CORE, YAW] = x, y + player.HITBOX_Y, t * 2.0
         rows[CORE, EMISSION] = (2.6 if focused else 1.3) + 0.3 * math.sin(t * 9.0)
 
         meshes, stream = self.meshes, self.player_stream

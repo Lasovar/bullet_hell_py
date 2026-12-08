@@ -101,7 +101,7 @@ def make_services(renderer: FakeRenderer, post: PostChain | None = None) -> Serv
     )
 
 
-def test_game_scene_draws_pools_by_mesh_with_offsets_and_clips_to_the_field() -> None:
+def test_game_scene_draws_pools_by_mesh_with_offsets_unclipped() -> None:
     renderer = FakeRenderer()
     services = make_services(renderer)
     scene = GameScene(services, "stress")
@@ -113,13 +113,13 @@ def test_game_scene_draws_pools_by_mesh_with_offsets_and_clips_to_the_field() ->
     services.scenes.render(renderer, 0.5)
 
     world = scene.world
-    assert renderer.clip == world.field.rect
+    assert renderer.clip is None  # bullets and enemies fly on past the field's edge
     bullet_draws = [d for d in renderer.draws if d[1] == scene.view.bullet_stream.id]
     assert sum(d[3] for d in bullet_draws) == world.bullets.count > 0
     starts = [d[2] for d in bullet_draws]
     assert starts == sorted(starts) and starts[0] == 0  # contiguous groups, one per mesh
     rails = [d for d in renderer.draws if d[1] == scene.view.rail_stream.id]
-    assert len(rails) == 1 and rails[0][4] is False  # the frame itself is not clipped
+    assert len(rails) == 1
     assert any(t.startswith("SCORE") for t in renderer.text)
     assert scene.debug_counts()["enemies"] == 50
 
@@ -135,7 +135,7 @@ def test_game_over_then_retry_starts_a_fresh_run_and_frees_old_streams() -> None
     world = scene.world
     while not world.game_over:  # sit still and get hit, through invulnerability
         world.player.invulnerable = 0
-        world.bullets.spawn(world.player.x, world.player.y, 0.0, 0.0, PINK_ORB)
+        world.bullets.spawn(world.player.x, world.player.hit_y, 0.0, 0.0, PINK_ORB)
         scenes.update(services.input)
     scenes.update(services.input)
     assert isinstance(scenes.top, GameOverScene)

@@ -40,7 +40,7 @@
   },
   "shaders": {
     "background.frag": {
-      "hash": "49327744f95944e476a72ff43eee65ea225426aa34bc2661ac97f0d0c37fb9c5",
+      "hash": "32b3744dfa2a9d7af488f343ae0b08fddf6d4e697bdf4ec48cf01e38249781c4",
       "outputs": [
         "build/shaders/background.frag.spv",
         "build/shaders/background.frag.msl",
@@ -96,7 +96,7 @@
       ]
     },
     "nebula.frag": {
-      "hash": "5eaa081174c57f5e07596a2c0b40bffcca5620c2f61f63b8db973bab10208b5e",
+      "hash": "3d93d65565e9af26245cfec59e48a3f1e2249d4ed64cd5f378c5483836e5addd",
       "outputs": [
         "build/shaders/nebula.frag.spv",
         "build/shaders/nebula.frag.msl",
