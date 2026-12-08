@@ -2,37 +2,55 @@
   "version": 1,
   "meshes": {
     "grunt": {
-      "hash": "6655e6ff4ab128db8273aec73a8b07c68f387c7fbb1e4715953efd6325b64adb",
+      "hash": "bee921a1d8f47de54e3e7bbdd2e6ece8864e631e7935a683026373ba86ebc4e1",
       "outputs": [
         "build/meshes/grunt.npz"
       ]
     },
+    "item_big": {
+      "hash": "72bb0a835ce6c72d6d0e7a14b3e632618d902822e8d30f048dad26bc32d88111",
+      "outputs": [
+        "build/meshes/item_big.npz"
+      ]
+    },
+    "item_point": {
+      "hash": "62c0cb3f20d965606313de62cc9f867f917fdd93a3f8d76d97b78c054b75e155",
+      "outputs": [
+        "build/meshes/item_point.npz"
+      ]
+    },
+    "item_power": {
+      "hash": "b2708874928d25477f2bfbad1cef884ba4df62e82758968258613dc5971e24a2",
+      "outputs": [
+        "build/meshes/item_power.npz"
+      ]
+    },
     "needle": {
-      "hash": "492dc0d0fd8d3bb0914c1329b250cbc9f1d0d56cdd5b3b7d99de08c6e8cbce37",
+      "hash": "c785b261d537609b493f9d991841004da0cf3e2b7b51d63504b8079f8be9ef2c",
       "outputs": [
         "build/meshes/needle.npz"
       ]
     },
     "orb": {
-      "hash": "d92bcfd866d2e9bef30528dd22fc404026b8dc1fb00c9ef5ef39d256c4ae75d4",
+      "hash": "4c6cfb128a7b5caf67534d47f62d3156a242fcccec7523d9c3b047053f05499a",
       "outputs": [
         "build/meshes/orb.npz"
       ]
     },
     "player": {
-      "hash": "ceaf8002ae374186ac63ce6c97db020c7f8167884c6d84673ec611026d09d4b2",
+      "hash": "b3cecd18d22261f8e60ba90a78ba2a75ad23c6f24ca53ece06a79ee3a61b1144",
       "outputs": [
         "build/meshes/player.npz"
       ]
     },
     "shot": {
-      "hash": "f90ade2238c5bcc9ab953dc9cb340be5ce3a30edb1956ccbd14b8d262ba961aa",
+      "hash": "4377009d2ed0bdba4577df3cbe957e258afbfa560aa7124a4a52443f25e557bd",
       "outputs": [
         "build/meshes/shot.npz"
       ]
     },
     "turret": {
-      "hash": "f128c7ae7e989104d89322d7cfd7b0d5043927a7b921a20cb94fae872d2d8739",
+      "hash": "0e8643bb8b3f7291f8a0afac7b9ef11481482f68cadd5a788a1851984c1fbb44",
       "outputs": [
         "build/meshes/turret.npz"
       ]

@@ -31,6 +31,8 @@ class Enemy(ABC):
     max_hp: ClassVar[float]
     radius: ClassVar[float]  # hitbox, world units (independent of the mesh)
     points: ClassVar[int]
+    #: Items dropped when destroyed: (power, big power, score items); see ``World._drop``.
+    drops: ClassVar[tuple[int, int, int]] = (1, 0, 0)
     scale: ClassVar[float] = 0.3  # world units per voxel
     FLASH_TICKS: ClassVar[int] = 6
 

@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from bullethell.assets.meshes import MeshLibrary
+from bullethell.gameplay.items import LOOKS as ITEM_LOOKS
 from bullethell.gameplay.levels import LEVELS
 from bullethell.gameplay.pools import BulletPool
 from bullethell.gameplay.styles import BULLET_Z
@@ -53,6 +54,7 @@ ENGINE_LIGHT = (9.0, 1.0, 0.45, 0.12)  # the player's engines: radius, colour
 #: Dark rim (world units) around enemies, so they read against any sky. Bullets need none: their
 #: white-hot cores (lit.frag) already outshine every backdrop.
 ENEMY_OUTLINE = 0.4
+ITEM_OUTLINE = 0.25  # items get one too (they are things to pick up, not bullets)
 
 
 def frame_rails(half_width: float, half_height: float, size: float = RAIL_VOXEL) -> np.ndarray:
@@ -97,6 +99,7 @@ class WorldView:
         self._streams: list[InstanceStream] = []
         self.bullet_stream = self._stream(world.bullets.instances)
         self.shot_stream = self._stream(world.shots.instances)
+        self.item_stream = self._stream(world.items.instances)
         self.enemy_rows: dict[str, tuple[np.ndarray, InstanceStream]] = {}
         self._enemy_counts: dict[str, int] = {}
         # The hitbox is shown as it is: a glowing core exactly the hitbox's size, level with
@@ -191,6 +194,7 @@ class WorldView:
         renderer.draw_instances(self.meshes.get("cube"), self.rail_stream, len(self.rails))
 
         self._draw_enemies(renderer, alpha)
+        self._draw_items(renderer, alpha)
         self._draw_player(renderer, pose, flicker, alpha)
         self._draw_pool(renderer, world.shots, self.shot_stream, alpha)
         self._draw_pool(renderer, world.bullets, self.bullet_stream, alpha)
@@ -216,6 +220,20 @@ class WorldView:
                 if pool.mesh_count[m]:
                     renderer.draw_instances(
                         self.meshes.get(name), stream, pool.mesh_count[m], first=pool.mesh_first[m]
+                    )
+
+    def _draw_items(self, renderer: Renderer, alpha: float) -> None:
+        """Items as solid outlined tiles (like the enemies: they are things, not bullets)."""
+        items = self.world.items
+        if items.write_instances(alpha):
+            for kind, (mesh, *_) in enumerate(ITEM_LOOKS):  # per item kind (3)
+                if items.kind_count[kind]:
+                    renderer.draw_instances(
+                        self.meshes.get(mesh),
+                        self.item_stream,
+                        items.kind_count[kind],
+                        first=items.kind_first[kind],
+                        outline=ITEM_OUTLINE,
                     )
 
     def _draw_enemies(self, renderer: Renderer, alpha: float) -> None:

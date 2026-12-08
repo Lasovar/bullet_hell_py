@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from bullethell.gameplay.emitters import Script, until, wait
 from bullethell.gameplay.enemies import Grunt, Turret
 from bullethell.gameplay.patterns import AimedBurst, Converge, Ring, Spiral
+from bullethell.gameplay.power import MAX_POWER
 from bullethell.gameplay.styles import (
     CYAN_NEEDLE,
     CYAN_ORB,
@@ -110,6 +111,7 @@ def stress(w: World) -> Script:
     bullets alive; the player autofires and cannot be hit."""
     w.player.immortal = True
     w.player.autofire = True
+    w.power = MAX_POWER  # full volleys, homing shots included
     hw, hh = w.field.half_width, w.field.half_height
     ring = Ring(count=20, bursts=1, style=PINK_ORB)
     for row in range(5):

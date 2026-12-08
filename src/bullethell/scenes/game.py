@@ -103,6 +103,10 @@ class GameScene(Scene):
             audio.play("hit")
         if events.grazes:
             audio.play("graze")
+        if events.power_up:
+            audio.play("power_up")
+        elif events.items:
+            audio.play("pickup")
         if events.destroyed:
             big = max(e.points for e in events.destroyed) >= BIG_KILL
             audio.play("explode_big" if big else "explode")

@@ -138,16 +138,26 @@ class BulletPool(Pool):
     ang_vel become ``new_speed``/``new_accel``/``new_ang_vel``, and if ``aim`` is set it turns
     towards ``target`` (the player). That covers brake-and-aim, curving and accelerating patterns.
 
-    ``kind`` selects an extra masked update; only ``KIND_PLAIN`` exists so far (add a kind only
-    when the parameters above cannot express a motion).
+    ``kind`` selects an extra masked update (add a kind only when the parameters above cannot
+    express a motion):
+
+    * ``KIND_PLAIN``: none.
+    * ``KIND_HOMING``: steers towards the nearest of ``targets`` (x and y arrays, set every
+      tick), turning at most ``turn`` rad/s; targets farther than ``HOMING_REACH`` are ignored
+      (enemies off screen are parked far away). Vectorized as homing shots x targets.
+      Needs ``max_targets`` (scratch for that matrix).
 
     Rendering: ``write_instances`` fills ``instances`` (the GPU stream) with the live bullets
     grouped by mesh: rows ``mesh_first[m] : mesh_first[m] + mesh_count[m]`` use ``meshes[m]``.
     """
 
     KIND_PLAIN = 0
+    KIND_HOMING = 1
+    HOMING_REACH = 200.0  # world units
 
-    def __init__(self, capacity: int, bounds: tuple[float, float, float, float]) -> None:
+    def __init__(
+        self, capacity: int, bounds: tuple[float, float, float, float], *, max_targets: int = 0
+    ) -> None:
         super().__init__(capacity)
         self.bounds = bounds  # (xmin, ymin, xmax, ymax): bullets leaving it are removed
         self.target = (0.0, 0.0)  # what ``aim`` turns towards (set by the world every tick)
@@ -172,6 +182,20 @@ class BulletPool(Pool):
         self.kind = np.zeros(capacity, dtype=np.uint8)
         self.mesh = np.zeros(capacity, dtype=np.uint8)
         self.grazed = np.zeros(capacity, dtype=bool)
+        self.turn = np.zeros(capacity, dtype=F32)  # homing: max turn rate, rad/s
+
+        # Homing: what to steer towards, and scratch for the shots x targets matrix.
+        self.targets: tuple[np.ndarray, np.ndarray] | None = None
+        self.max_targets = max_targets
+        self._homing = False  # any homing bullet spawned since the last clear
+        if max_targets:
+            km = capacity * max_targets
+            self._h_dx, self._h_dy = np.empty(km, F32), np.empty(km, F32)
+            self._h_d2, self._h_sq = np.empty(km, F32), np.empty(km, F32)
+            self._h_rows = np.arange(capacity, dtype=np.intp)
+            self._h_j, self._h_flat = np.empty(capacity, np.intp), np.empty(capacity, np.intp)
+            self._h_v = np.empty((6, capacity), F32)
+            self._h_near = np.empty(capacity, bool)
 
         #: Per-slot constant instance columns (z, scale, spin rate in PITCH, tint, emission).
         self.look = new_instances(capacity)
@@ -224,6 +248,7 @@ class BulletPool(Pool):
         new_ang_vel: float = 0.0,
         aim: bool = False,
         kind: int = KIND_PLAIN,
+        turn: float = 0.0,
     ) -> int:
         """Spawn a volley: array arguments give one bullet per element (scalars broadcast).
         Returns how many were spawned (fewer if the pool is full)."""
@@ -254,6 +279,9 @@ class BulletPool(Pool):
         self.new_ang_vel[slots] = new_ang_vel
         self.aim[slots] = aim
         self.kind[slots] = kind
+        self.turn[slots] = turn
+        if kind == self.KIND_HOMING:
+            self._homing = True
         self.mesh[slots] = self.mesh_id(style.mesh)
         self.grazed[slots] = False
         look = self.look
@@ -274,6 +302,7 @@ class BulletPool(Pool):
     def clear(self) -> None:
         super().clear()
         self._gathered = False
+        self._homing = False
 
     # -- per tick --------------------------------------------------------------------------------
 
@@ -291,6 +320,13 @@ class BulletPool(Pool):
         due &= self.alive[:n]
         if due.any():
             self._apply_changes(np.flatnonzero(due))  # small: only bullets changing this tick
+
+        if self._homing and self.targets is not None:
+            homing = self._mask2[:n]
+            np.equal(self.kind[:n], self.KIND_HOMING, out=homing)
+            homing &= self.alive[:n]
+            if homing.any():
+                self._steer(np.flatnonzero(homing))  # the homing shots: hundreds at most
 
         np.multiply(self.accel[:n], TICK_DT, out=tmp)
         speed += tmp
@@ -322,6 +358,48 @@ class BulletPool(Pool):
     def refresh(self) -> None:
         super().refresh()
         self._gathered = False
+
+    def _steer(self, sel: np.ndarray) -> None:
+        """Turn the homing bullets ``sel`` towards their nearest target, at most ``turn`` rad/s:
+        one (k, m) distance matrix, an argmin per row, then gathers, all into scratch."""
+        tx, ty = self.targets
+        m = min(tx.size, self.max_targets)
+        k = sel.size
+        if m == 0:
+            return
+        hx, hy, ha, near_d2, near_dx, near_dy = self._h_v[:, :k]
+        np.take(self.x, sel, out=hx, mode="clip")
+        np.take(self.y, sel, out=hy, mode="clip")
+        np.take(self.angle, sel, out=ha, mode="clip")
+        dx = self._h_dx[: k * m].reshape(k, m)
+        dy = self._h_dy[: k * m].reshape(k, m)
+        d2 = self._h_d2[: k * m].reshape(k, m)
+        sq = self._h_sq[: k * m].reshape(k, m)
+        np.subtract(tx[:m], hx[:, None], out=dx)
+        np.subtract(ty[:m], hy[:, None], out=dy)
+        np.multiply(dx, dx, out=d2)
+        np.multiply(dy, dy, out=sq)
+        d2 += sq
+        j = np.argmin(d2, axis=1, out=self._h_j[:k])
+        flat = np.multiply(self._h_rows[:k], m, out=self._h_flat[:k])
+        flat += j
+        np.take(self._h_d2, flat, out=near_d2, mode="clip")
+        np.take(self._h_dx, flat, out=near_dx, mode="clip")
+        np.take(self._h_dy, flat, out=near_dy, mode="clip")
+        want = np.arctan2(near_dy, near_dx, out=near_dx)
+        want -= ha  # the turn wanted, wrapped to the short way round
+        want += math.pi
+        np.mod(want, 2.0 * math.pi, out=want)
+        want -= math.pi
+        limit = np.take(self.turn, sel, out=near_dy, mode="clip")
+        limit *= TICK_DT
+        np.minimum(want, limit, out=want)
+        np.negative(limit, out=limit)
+        np.maximum(want, limit, out=want)
+        near = np.less(near_d2, self.HOMING_REACH * self.HOMING_REACH, out=self._h_near[:k])
+        want *= near
+        ha += want
+        self.angle[sel] = ha
 
     def _apply_changes(self, sel: np.ndarray) -> None:
         self.speed[sel] = self.new_speed[sel]

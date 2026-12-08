@@ -5,22 +5,15 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from bullethell.core.clock import TICK_DT
 from bullethell.core.input import Action, InputState
+from bullethell.gameplay.pools import BulletPool
+from bullethell.gameplay.power import HOMING_SHOT, HOMING_SPEED, HOMING_TURN, VOLLEYS
 from bullethell.gameplay.styles import PLAYER_SHOT
 
 if TYPE_CHECKING:
     from bullethell.gameplay.playfield import Playfield
     from bullethell.gameplay.world import World
-
-UP = math.pi / 2.0
-#: Volleys: x offsets from the ship and headings. Wide spread normally, a tight stream focused.
-SPREAD_X = np.array([-0.9, 0.9, -1.5, 1.5], dtype=np.float32)
-SPREAD_ANGLE = np.array([UP, UP, UP + 0.12, UP - 0.12], dtype=np.float32)
-FOCUS_X = np.array([-0.75, -0.25, 0.25, 0.75], dtype=np.float32)
-FOCUS_ANGLE = np.full(4, UP, dtype=np.float32)
 
 
 class Player:
@@ -95,10 +88,29 @@ class Player:
         if self._cooldown:
             self._cooldown -= 1
         if self.firing and not self._cooldown:
-            xs, angles = (FOCUS_X, FOCUS_ANGLE) if self.focused else (SPREAD_X, SPREAD_ANGLE)
-            world.shots.spawn(self.x + xs, self.y + 1.8, angles, self.SHOT_SPEED, PLAYER_SHOT)
+            self._fire(world)
             self._cooldown = self.FIRE_EVERY
             world.events.fired = True
+
+    def _fire(self, world: World) -> None:
+        """One volley at the current shot level (``power.VOLLEYS``): straight shots, a tight
+        stream when focused, plus the level's homing shots."""
+        volley = VOLLEYS[world.power_level]
+        if self.focused:
+            xs, angles = volley.focus_x, volley.focus_angle
+        else:
+            xs, angles = volley.x, volley.angle
+        world.shots.spawn(self.x + xs, self.y + 1.8, angles, self.SHOT_SPEED, PLAYER_SHOT)
+        if volley.homing_x.size:
+            world.shots.spawn(
+                self.x + volley.homing_x,
+                self.y + 0.6,
+                volley.homing_angle,
+                HOMING_SPEED,
+                HOMING_SHOT,
+                kind=BulletPool.KIND_HOMING,
+                turn=HOMING_TURN,
+            )
 
     def _glide_home(self) -> tuple[float, float]:
         """Steering towards the spawn point: full speed when far, easing in over the last

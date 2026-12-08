@@ -15,8 +15,10 @@ import numpy as np
 from bullethell.core.clock import TICK_DT
 from bullethell.core.input import InputState
 from bullethell.gameplay import collision
+from bullethell.gameplay import power as P
 from bullethell.gameplay.emitters import Anchor, Emitter, Scheduler, Script, Task, until
 from bullethell.gameplay.enemies import Enemy, EnemyGroup
+from bullethell.gameplay.items import BIG_POWER, POINT, POWER, ItemPool, scatter
 from bullethell.gameplay.patterns import Pattern
 from bullethell.gameplay.player import Player
 from bullethell.gameplay.playfield import Playfield
@@ -45,6 +47,8 @@ class TickEvents:
     #: The ship's pose (x, y, roll, pitch, lean, thrust) when it was hit, before the respawn.
     player_pose: tuple[float, ...] | None = None
     fired: bool = False  # the player fired a volley
+    items: int = 0  # items collected
+    power_up: bool = False  # the shot went up a level
     warp_started: bool = False
     banner: str | None = None  # a banner went up ("STAGE CLEAR", ...)
 
@@ -53,7 +57,8 @@ class TickEvents:
         self.destroyed.clear()
         self.hits = self.graze_points = _NO_POINTS
         self.player_pose = None
-        self.fired = self.warp_started = False
+        self.fired = self.warp_started = self.power_up = False
+        self.items = 0
         self.banner = None
 
 
@@ -61,6 +66,12 @@ class World:
     BULLETS = 8192  # enemy bullet capacity
     SHOTS = 1024  # player shot capacity
     ENEMIES = 128
+    ITEMS = 512
+    #: Above this fraction of the field's half height, every item flies to the ship.
+    COLLECT_LINE = 0.35
+    POINT_LOW, POINT_HIGH = 100, 500  # score item value: at the bottom .. at the line
+    DROP_POP = 16.0  # units/s: how hard drops are thrown up
+    BONUS_POINT_CHANCE = 0.35  # a grunt also drops a score item this often
     GRAZE_POINTS = 20
     DEATH_DELAY = 60  # ticks the world plays on after the last ship is lost, before game over
     CRUISE = 12.0  # world units per second the ship flies forward (the background scroll)
@@ -72,7 +83,9 @@ class World:
         self.scheduler = Scheduler()
         bounds = self.field.despawn_bounds
         self.bullets = BulletPool(self.BULLETS, bounds)
-        self.shots = BulletPool(self.SHOTS, bounds)
+        self.shots = BulletPool(self.SHOTS, bounds, max_targets=self.ENEMIES)
+        self.items = ItemPool(self.ITEMS, bounds)
+        self.power = 0.0  # 0..power.MAX_POWER: the shot's level (``power_level``)
         self.player = Player(self.field)
         self.enemies = EnemyGroup(self.ENEMIES)
         self.events = TickEvents()
@@ -85,6 +98,7 @@ class World:
         self.distance = self.prev_distance = 0.0  # flown so far (world units)
         self.banner: tuple[str, int] | None = None  # (text, last tick shown)
         self.died_at: int | None = None  # tick the last ship was lost
+        self._n_enemies = 0  # enemies at the last hitbox sync (homing targets)
 
         # Collision scratch, preallocated (hot-path rule: no allocation per tick).
         n, s, e = self.BULLETS, self.SHOTS, self.ENEMIES
@@ -168,8 +182,14 @@ class World:
         self.scheduler.run()
         self.bullets.target = (self.player.x, self.player.hit_y)  # aimed bullets: the hitbox
         self.bullets.update()
+        n, e = self._n_enemies, self.enemies  # homing shots steer at last tick's hitboxes
+        self.shots.targets = (e.x[:n], e.y[:n])
         self.shots.update()
+        p = self.player
+        line = p.y > self.COLLECT_LINE * self.field.half_height
+        self.items.update(p.x, p.y, attract_all=p.alive and (line or self.warp.active))
         self._collide()
+        self._collect_items()
         for enemy in self.enemies.remove_gone():
             self.scheduler.cancel_owned(enemy)
         if self.banner is not None and self.tick > self.banner[1]:
@@ -187,8 +207,12 @@ class World:
             if elapsed >= Warp.DURATION:
                 warp.end()
 
+    @property
+    def power_level(self) -> int:
+        return P.level_of(self.power)
+
     def _collide(self) -> None:
-        n_enemies = self.enemies.sync_hitboxes(self.field)
+        n_enemies = self._n_enemies = self.enemies.sync_hitboxes(self.field)
         self._shots_vs_enemies(n_enemies)
         self._player_vs_bullets(n_enemies)
 
@@ -254,6 +278,7 @@ class World:
                 self.events.player_hit = True
                 self.events.player_pose = pose
                 pool.clear()  # a fresh start after losing a ship
+                self._lose_power(pose[0], pose[1])
                 if not player.alive:
                     self.died_at = self.tick
 
@@ -298,3 +323,46 @@ class World:
                 self.events.kills += 1
                 self.events.destroyed.append(enemy)
                 self.score += enemy.points
+                self._drop(enemy)
+
+    # -- items and power -------------------------------------------------------------------------
+
+    def _drop(self, enemy: Enemy) -> None:
+        """Throw out the items a destroyed enemy carries (per kill: a handful per tick)."""
+        small, big, point = enemy.drops
+        if small == 1 and big == 0 and self.rng.random() < self.BONUS_POINT_CHANCE:
+            point += 1
+        kinds = np.repeat(np.array([POWER, BIG_POWER, POINT], np.uint8), (small, big, point))
+        if kinds.size:
+            vx, vy = scatter(self.rng, kinds.size, self.DROP_POP)
+            self.items.spawn(enemy.x, enemy.y, kinds, vx, vy)
+
+    def _lose_power(self, x: float, y: float) -> None:
+        """A lost ship costs power; some of it is thrown back out as items to win back."""
+        lost = min(self.power, P.DEATH_LOSS)
+        self.power -= lost
+        n = min(5, int(lost / P.SMALL_POWER))
+        if n:
+            vx, vy = scatter(self.rng, n, self.DROP_POP * 1.5)
+            self.items.spawn(x, y, POWER, vx, vy)
+
+    def _collect_items(self) -> None:
+        p = self.player
+        if not p.alive or not self.items.high:
+            return
+        picked = self.items.collect(p.x, p.y)
+        if not picked.size:
+            return
+        small, big, points = self.items.collected_kinds(picked).tolist()
+        self.events.items = picked.size
+        level = self.power_level
+        gain = small * P.SMALL_POWER + big * P.BIG_POWER
+        taken = min(gain, P.MAX_POWER - self.power)
+        self.power += taken
+        self.score += int(round(gain - taken)) * P.OVERFLOW_POINTS  # full power: points instead
+        if points:
+            line = self.COLLECT_LINE * self.field.half_height
+            height = (p.y + self.field.half_height) / (line + self.field.half_height)
+            value = self.POINT_LOW + (self.POINT_HIGH - self.POINT_LOW) * min(max(height, 0.0), 1.0)
+            self.score += points * int(round(value, -1))
+        self.events.power_up = self.power_level > level

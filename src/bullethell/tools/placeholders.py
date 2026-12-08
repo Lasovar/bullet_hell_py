@@ -15,6 +15,7 @@ from bullethell.tools.vox import write_vox
 HULL, HULL_DARK, ACCENT, COCKPIT, ENGINE = 1, 2, 3, 4, 5
 ENEMY, ENEMY_DARK, ENEMY_EYE, ORB, ORB_BAND, ENEMY_ARMOR = 6, 7, 8, 9, 10, 11
 TURRET, TURRET_DARK, TURRET_CORE, SHOT = 12, 13, 14, 15
+ITEM_RED, ITEM_BLUE, ITEM_GOLD, ITEM_MARK = 16, 17, 18, 19
 
 PALETTE = np.zeros((256, 4), dtype=np.uint8)
 PALETTE[:, 3] = 255
@@ -33,6 +34,10 @@ PALETTE[TURRET] = (196, 184, 160, 255)  # ivory armour: lighter than any sky
 PALETTE[TURRET_DARK] = (52, 40, 70, 255)
 PALETTE[TURRET_CORE] = (255, 70, 40, 255)
 PALETTE[SHOT] = (255, 255, 255, 255)
+PALETTE[ITEM_RED] = (235, 40, 48, 255)
+PALETTE[ITEM_BLUE] = (40, 105, 255, 255)
+PALETTE[ITEM_GOLD] = (255, 196, 40, 255)
+PALETTE[ITEM_MARK] = (255, 255, 255, 255)
 
 
 def _emit(strength: float, flux: int = 0) -> dict[str, str]:
@@ -142,6 +147,44 @@ def needle() -> np.ndarray:
     return g
 
 
+P_MARK = ("####.", "#...#", "####.", "#....", "#....")
+STAR_MARK = ("..#..", ".###.", "#####", ".###.", "..#..")
+
+
+def _tile(size: int, body: int, mark: tuple[str, ...], rim: int | None = None) -> np.ndarray:
+    """An item: a ``size`` square tile, 3 voxels thick, corners cut, with a glowing 5 x 5
+    ``mark`` (rows top to bottom, ``#`` lit) set into its top face."""
+    g = np.zeros((size, size, 3), dtype=np.uint8)
+    g[:, :, :] = body
+    if rim is not None:
+        g[[0, -1], :, 1:] = rim
+        g[:, [0, -1], 1:] = rim
+    for cx in (0, size - 1):
+        for cy in (0, size - 1):
+            g[cx, cy, :] = 0
+    off = (size - 5) // 2
+    for row, line in enumerate(mark):
+        for col, c in enumerate(line):
+            if c == "#":
+                g[off + col, off + 4 - row, 2] = ITEM_MARK
+    return g
+
+
+def item_power() -> np.ndarray:
+    """Power item, 7 x 7 x 3: a red tile marked P."""
+    return _tile(7, ITEM_RED, P_MARK)
+
+
+def item_big() -> np.ndarray:
+    """Big power item, 9 x 9 x 3: a larger red tile with a gold rim, marked P."""
+    return _tile(9, ITEM_RED, P_MARK, rim=ITEM_GOLD)
+
+
+def item_point() -> np.ndarray:
+    """Score item, 7 x 7 x 3: a blue tile marked with a star."""
+    return _tile(7, ITEM_BLUE, STAR_MARK)
+
+
 MODELS = {
     "player": player,
     "grunt": grunt,
@@ -149,6 +192,9 @@ MODELS = {
     "turret": turret,
     "shot": shot,
     "needle": needle,
+    "item_power": item_power,
+    "item_big": item_big,
+    "item_point": item_point,
 }
 
 

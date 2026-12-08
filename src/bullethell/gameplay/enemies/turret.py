@@ -23,6 +23,7 @@ class Turret(Enemy):
     max_hp = 120.0
     radius = 2.4
     points = 1000
+    drops = (2, 1, 4)
 
     def __init__(
         self,
