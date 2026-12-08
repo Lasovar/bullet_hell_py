@@ -160,7 +160,7 @@ One `warp` scalar 0→1→0 on an easing curve drives: scroll speed, star streak
 3. Warp directional blur
 4. Hit blur / chromatic aberration pulses (driven by events)
 5. Tonemap
-6. CRT last: curvature, scanlines, vignette, slight mask; toggleable in options
+6. CRT last: low-res signal → brightness-dependent beams, misconvergence, aperture grille, halation, curvature, glitches; toggleable in options
 Screen shake: camera offset with decaying noise, not a post pass.
 
 ### Particles
@@ -204,3 +204,4 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
 - 2026-12-08 (M1): Dev/UI text is a public-domain 8x8 bitmap font (font8x8) drawn as instanced quads after the post chain, so it is crisp and not CRT-warped. It may also cover the M7 HUD; the open question stays open until then.
 - 2026-12-08 (M1): Scenes count their own ticks (gameplay time = ticks x 1/60), so pause freezes them and runs replay identically for a seed.
 - 2026-12-08 (M1): Frame pacing on the dev Mac's 144 Hz external display tracks GPU load (light scenes miss vsync, likely GPU clock scaling). CPU busy is under 1.6 ms. Frame stats now time event polling separately (macOS live resize blocks inside it). Re-check pacing once M4/M5 add real GPU load.
+- 2026-12-08 (M1, user feedback): The CRT emulates a low-res tube instead of overlaying lines. The scene still renders at native resolution; `CRTEffect` box-filters it into a `lines`-tall signal (default 240, never more than the screen's pixel rows). It then rebuilds the picture with Gaussian beams whose width grows with brightness (unit energy, so average brightness is kept), red/blue misconvergence, an aperture grille, glass halation from a half-res blur, rounded glass and curvature. Glitches: a big rolling band every 3–7 s, quick irregular micro-glitches (about 1.4/s, 1–9 lines, 1–6 frames) and an occasional sync wobble. F2 still shows the sharp native image. `PostEffect` is now multi-pass (`PostPass` list, per-pass sizes and cached targets, structured-dtype uniform blocks), which M5 bloom reuses.

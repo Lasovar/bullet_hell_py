@@ -6,8 +6,13 @@ using namespace metal;
 struct type_CRT
 {
     float4 screen;
-    float4 params;
-    float4 glitch;
+    float4 signal;
+    float4 shape;
+    float4 beam;
+    float4 color;
+    float4 band;
+    float4 wobble;
+    float4 micro[4];
 };
 
 struct main0_out
@@ -20,45 +25,123 @@ struct main0_in
     float2 in_var_TEXCOORD0 [[user(locn0)]];
 };
 
-fragment main0_out main0(main0_in in [[stage_in]], constant type_CRT& CRT [[buffer(0)]], texture2d<float> scene_tex [[texture(0)]], sampler scene_smp [[sampler(0)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant type_CRT& CRT [[buffer(0)]], texture2d<float> signal_tex [[texture(0)]], texture2d<float> glow_tex [[texture(1)]], sampler signal_smp [[sampler(0)]], sampler glow_smp [[sampler(1)]])
 {
     main0_out out = {};
-    float4 _216;
+    float4 _607;
     do
     {
-        float2 _70 = (in.in_var_TEXCOORD0 * 2.0) - float2(1.0);
-        float2 _75 = (_70 * (1.0 + (CRT.params.x * dot(_70, _70)))) * 0.5;
-        float2 _76 = _75 + float2(0.5);
-        bool _84;
-        if (!any(_76 < float2(0.0)))
+        float2 _99 = (in.in_var_TEXCOORD0 * 2.0) - float2(1.0);
+        float2 _104 = (_99 * (1.0 + (CRT.shape.x * dot(_99, _99)))) * 0.5;
+        float2 _105 = _104 + float2(0.5);
+        float _114 = CRT.shape.y * CRT.screen.y;
+        float2 _115 = CRT.screen.xy * 0.5;
+        float2 _120 = abs((_105 * CRT.screen.xy) - _115) - (_115 - float2(_114));
+        float _130 = fast::clamp(0.5 - ((length(precise::max(_120, float2(0.0))) + precise::min(precise::max(_120.x, _120.y), 0.0)) - _114), 0.0, 1.0);
+        if (_130 <= 0.0)
         {
-            _84 = any(_76 > float2(1.0));
-        }
-        else
-        {
-            _84 = true;
-        }
-        if (_84)
-        {
-            _216 = float4(0.0, 0.0, 0.0, 1.0);
+            _607 = float4(0.0, 0.0, 0.0, 1.0);
             break;
         }
-        float _87 = _76.y;
-        float _94 = (_87 - CRT.glitch.x) / precise::max(CRT.glitch.y, 9.9999997473787516355514526367188e-05);
-        float _100 = CRT.glitch.z * fast::clamp(1.0 - (_94 * _94), 0.0, 1.0);
-        float _104 = floor(_87 * CRT.screen.w);
-        float _124 = _76.x;
-        float2 _127 = float2(_124 + ((((fract(sin(((_104 + (CRT.glitch.w * 101.0)) * 12.98980045318603515625) + 78.233001708984375) * 43758.546875) - 0.5) * 0.0500000007450580596923828125) + (sin((_87 * 90.0) + (CRT.screen.z * 30.0)) * 0.008000000379979610443115234375)) * _100), _87);
-        float2 _131 = float2(0.006000000052154064178466796875 * _100, 0.0);
-        float _152 = fast::clamp(CRT.params.y * (1.0 + _100), 0.0, 1.0);
-        float _167 = _87 - fract(CRT.screen.z * 0.070000000298023223876953125);
-        float _169 = _167 - rint(_167);
-        float2 _201 = _76 * (float2(0.5) - _75);
-        float3 _211 = fast::clamp((((float3(scene_tex.sample(scene_smp, (_127 + _131)).x, scene_tex.sample(scene_smp, _127).y, scene_tex.sample(scene_smp, (_127 - _131)).z) * (((1.0 - _152) + (_152 * (0.5 + (0.5 * cos((6.283185482025146484375 * _87) * CRT.screen.w))))) / (1.0 - (0.5 * _152)))) * (1.0 + (CRT.params.w * exp(((-_169) * _169) * 60.0)))) + float3(_100 * (0.0500000007450580596923828125 + (0.25 * step(0.930000007152557373046875, fract(sin(((((_104 * 3.099999904632568359375) + (floor((_124 * CRT.screen.x) * 0.3333333432674407958984375) * 0.37000000476837158203125)) + (CRT.screen.z * 60.0)) * 12.98980045318603515625) + 78.233001708984375) * 43758.546875)))))) * powr(fast::clamp((_201.x * _201.y) * 16.0, 0.0, 1.0), CRT.params.z), float3(0.0), float3(1.0));
-        _216 = float4(_211, 1.0);
+        float2 _137 = _105 * CRT.signal.xy;
+        float _138 = _137.y;
+        float _139 = floor(_138);
+        float _143 = abs((_105.x * 2.0) - 1.0);
+        float _149 = mix(CRT.color.x, CRT.color.y, _143 * _143);
+        float _152 = precise::max(CRT.screen.w, 0.001000000047497451305389404296875);
+        float _154 = 0.083333335816860198974609375 / (_152 * _152);
+        float3 _156;
+        float3 _159;
+        _156 = float3(0.0);
+        _159 = float3(0.0);
+        float3 _157;
+        float3 _160;
+        for (int _161 = -1; _161 <= 1; _156 = _157, _159 = _160, _161++)
+        {
+            float _167 = _139 + float(_161);
+            bool _174;
+            if ((isunordered(_167, 0.0) || _167 >= 0.0))
+            {
+                _174 = _167 >= CRT.signal.y;
+            }
+            else
+            {
+                _174 = true;
+            }
+            if (_174)
+            {
+                _157 = _156;
+                _160 = _159;
+                continue;
+            }
+            float _177 = _167 + 0.5;
+            float _180 = _177 * CRT.signal.w;
+            float _187 = (_180 - CRT.band.x) / precise::max(CRT.band.y, 9.9999997473787516355514526367188e-05);
+            float _193 = CRT.band.z * fast::clamp(1.0 - (_187 * _187), 0.0, 1.0);
+            float _199 = fract((_167 + (CRT.band.w * 101.0)) * 0.103100001811981201171875);
+            float _201 = _199 * (_199 + 33.3300018310546875);
+            float _227 = step(abs(_167 - CRT.micro[0].x), CRT.micro[0].y + 0.5) * step(0.5, CRT.micro[0].w);
+            float _228 = _167 * 1.37000000476837158203125;
+            float _231 = fract((_228 + CRT.micro[0].w) * 0.103100001811981201171875);
+            float _233 = _231 * (_231 + 33.3300018310546875);
+            float _245 = fract(CRT.micro[0].w * 0.31960999965667724609375);
+            float _247 = _245 * (_245 + 33.3300018310546875);
+            float _264 = step(abs(_167 - CRT.micro[1].x), CRT.micro[1].y + 0.5) * step(0.5, CRT.micro[1].w);
+            float _267 = fract((_228 + CRT.micro[1].w) * 0.103100001811981201171875);
+            float _269 = _267 * (_267 + 33.3300018310546875);
+            float _281 = fract(CRT.micro[1].w * 0.31960999965667724609375);
+            float _283 = _281 * (_281 + 33.3300018310546875);
+            float _300 = step(abs(_167 - CRT.micro[2].x), CRT.micro[2].y + 0.5) * step(0.5, CRT.micro[2].w);
+            float _303 = fract((_228 + CRT.micro[2].w) * 0.103100001811981201171875);
+            float _305 = _303 * (_303 + 33.3300018310546875);
+            float _317 = fract(CRT.micro[2].w * 0.31960999965667724609375);
+            float _319 = _317 * (_317 + 33.3300018310546875);
+            float _336 = step(abs(_167 - CRT.micro[3].x), CRT.micro[3].y + 0.5) * step(0.5, CRT.micro[3].w);
+            float _339 = fract((_228 + CRT.micro[3].w) * 0.103100001811981201171875);
+            float _341 = _339 * (_339 + 33.3300018310546875);
+            float _353 = fract(CRT.micro[3].w * 0.31960999965667724609375);
+            float _355 = _353 * (_353 + 33.3300018310546875);
+            float _373 = (((((_193 * (((fract(_201 * (_201 + _201)) - 0.5) * 16.0) + (sin((_167 * 0.89999997615814208984375) + (CRT.screen.z * 40.0)) * 2.0))) + ((_227 * CRT.micro[0].z) * (0.300000011920928955078125 + (0.699999988079071044921875 * fract(_233 * (_233 + _233)))))) + ((_264 * CRT.micro[1].z) * (0.300000011920928955078125 + (0.699999988079071044921875 * fract(_269 * (_269 + _269)))))) + ((_300 * CRT.micro[2].z) * (0.300000011920928955078125 + (0.699999988079071044921875 * fract(_305 * (_305 + _305)))))) + ((_336 * CRT.micro[3].z) * (0.300000011920928955078125 + (0.699999988079071044921875 * fract(_341 * (_341 + _341)))))) + (CRT.wobble.x * sin(((_167 / CRT.wobble.y) * 6.283185482025146484375) + CRT.wobble.z));
+            float _375 = _137.x - _373;
+            float _377 = floor(_375 - 0.5);
+            float _378 = _377 + (-0.5);
+            float _388 = _378 - _375;
+            float3 _391 = float3(_388 + _149, _388, _388 - _149);
+            float3 _394 = exp((_391 * (-2.5)) * _391);
+            float _396 = _377 + 0.5;
+            float _404 = _396 - _375;
+            float3 _407 = float3(_404 + _149, _404, _404 - _149);
+            float3 _410 = exp((_407 * (-2.5)) * _407);
+            float _414 = _377 + 1.5;
+            float _422 = _414 - _375;
+            float3 _425 = float3(_422 + _149, _422, _422 - _149);
+            float3 _428 = exp((_425 * (-2.5)) * _425);
+            float _432 = _377 + 2.5;
+            float _440 = _432 - _375;
+            float3 _443 = float3(_440 + _149, _440, _440 - _149);
+            float3 _446 = exp((_443 * (-2.5)) * _443);
+            float3 _464 = fract((float2(_167 * 3.099999904632568359375, floor(_375 * 0.20000000298023223876953125)) + float2(fract(CRT.screen.z * 7.0) * 100.0)).xyx * 0.103100001811981201171875);
+            float3 _469 = _464 + float3(dot(_464, _464.yzx + float3(33.3300018310546875)));
+            float3 _481 = ((((((_394 * signal_tex.sample(signal_smp, float2(_378 * CRT.signal.z, _180), level(0.0)).xyz) + (_410 * signal_tex.sample(signal_smp, float2(_396 * CRT.signal.z, _180), level(0.0)).xyz)) + (_428 * signal_tex.sample(signal_smp, float2(_414 * CRT.signal.z, _180), level(0.0)).xyz)) + (_446 * signal_tex.sample(signal_smp, float2(_432 * CRT.signal.z, _180), level(0.0)).xyz)) / (((_394 + _410) + _428) + _446)) * (1.0 + (((((_193 * 0.0599999986588954925537109375) + ((_227 * 0.0599999986588954925537109375) * (fract(_247 * (_247 + _247)) - 0.300000011920928955078125))) + ((_264 * 0.0599999986588954925537109375) * (fract(_283 * (_283 + _283)) - 0.300000011920928955078125))) + ((_300 * 0.0599999986588954925537109375) * (fract(_319 * (_319 + _319)) - 0.300000011920928955078125))) + ((_336 * 0.0599999986588954925537109375) * (fract(_355 * (_355 + _355)) - 0.300000011920928955078125))))) + float3(_193 * (0.0199999995529651641845703125 + (0.300000011920928955078125 * step(0.920000016689300537109375, fract((_469.x + _469.y) * _469.z)))));
+            float3 _491 = mix(CRT.beam.xxx, CRT.beam.yyy, sqrt(fast::clamp(_481, float3(0.0), float3(1.0))));
+            float3 _494 = (_491 * _491) + float3(_154);
+            float _495 = _138 - _177;
+            _157 = _156 + ((_481 * exp(float3(((-0.5) * _495) * _495) / _494)) * rsqrt(_494 * 6.283185482025146484375));
+            _160 = select(_159, _481, bool3(_161 == 0));
+        }
+        float _517 = CRT.beam.w * smoothstep(1.5, 3.0, CRT.screen.x * CRT.signal.z);
+        float _521 = fmod(floor(in.in_var_TEXCOORD0.x * CRT.screen.x), 3.0);
+        float3 _544 = glow_tex.sample(glow_smp, _105, level(0.0)).xyz;
+        float _555 = _105.y - fract(CRT.screen.z * 0.070000000298023223876953125);
+        float _557 = _555 - rint(_555);
+        float _572 = fract(floor(CRT.screen.z * 60.0) * 0.103100001811981201171875);
+        float _574 = _572 * (_572 + 33.3300018310546875);
+        float2 _584 = _105 * (float2(0.5) - _104);
+        float3 _594 = ((((((mix(_159, _156, float3(smoothstep(1.5, 2.5, CRT.screen.w))) * (mix(float3(1.0 - _517), float3(1.0), float3(float(_521 == 0.0), float(_521 == 1.0), float(_521 == 2.0))) / float3(1.0 - (_517 * 0.666666686534881591796875)))) * CRT.beam.z) + ((_544 * CRT.color.z) * _544)) * (1.0 + (CRT.shape.w * exp(((-_557) * _557) * 60.0)))) * (1.0 + ((CRT.color.w * (fract(_574 * (_574 + _574)) - 0.5)) * 2.0))) * powr(fast::clamp((_584.x * _584.y) * 16.0, 0.0, 1.0), CRT.shape.z)) * _130;
+        _607 = float4(fast::clamp(mix(_594 * 12.9200000762939453125, (powr(precise::max(_594, float3(0.0)), float3(0.4166666567325592041015625)) * 1.05499994754791259765625) - float3(0.054999999701976776123046875), step(float3(0.003130800090730190277099609375), _594)), float3(0.0), float3(1.0)), 1.0);
         break;
     } while(false);
-    out.out_var_SV_Target0 = _216;
+    out.out_var_SV_Target0 = _607;
     return out;
 }
 

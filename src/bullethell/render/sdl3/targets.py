@@ -31,8 +31,8 @@ _SCENE_USAGE = sdl3.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | sdl3.SDL_GPU_TEXTUREUSAG
 
 
 class RenderTargets:
-    """HDR scene colour (RGBA16F) + depth + two RGBA16F post ping-pong targets, all at the scene
-    resolution (swapchain size x render scale)."""
+    """HDR scene colour (RGBA16F) + depth at the scene resolution (swapchain size x render
+    scale), plus RGBA16F post-pass targets created on demand at whatever size a pass asks for."""
 
     def __init__(self, ctx: GpuContext) -> None:
         self._device = ctx.device
@@ -45,7 +45,7 @@ class RenderTargets:
         self.width = self.height = 0
         self.color: ctypes._Pointer | None = None
         self.depth: ctypes._Pointer | None = None
-        self.post: list[ctypes._Pointer] = []
+        self._post: dict[object, tuple[ctypes._Pointer, int, int]] = {}
 
     def _texture(self, fmt: int, usage: int, width: int, height: int) -> ctypes._Pointer:
         info = sdl3.SDL_GPUTextureCreateInfo(
@@ -69,15 +69,25 @@ class RenderTargets:
         self.release()
         self.width, self.height = width, height
         self.color = self._texture(SCENE_FORMAT, _SCENE_USAGE, width, height)
-        self.post = [self._texture(SCENE_FORMAT, _SCENE_USAGE, width, height) for _ in range(2)]
         self.depth = self._texture(
             self.depth_format, sdl3.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, width, height
         )
         return True
 
+    def post_texture(self, key: object, width: int, height: int) -> ctypes._Pointer:
+        """The RGBA16F target for one post pass (``key``), (re)created when its size changes."""
+        entry = self._post.get(key)
+        if entry is not None and entry[1] == width and entry[2] == height:
+            return entry[0]
+        if entry is not None:
+            sdl3.SDL_ReleaseGPUTexture(self._device, entry[0])
+        texture = self._texture(SCENE_FORMAT, _SCENE_USAGE, width, height)
+        self._post[key] = (texture, width, height)
+        return texture
+
     def release(self) -> None:
-        for texture in (self.color, self.depth, *self.post):
+        for texture in (self.color, self.depth, *(entry[0] for entry in self._post.values())):
             if texture:
                 sdl3.SDL_ReleaseGPUTexture(self._device, texture)
         self.color = self.depth = None
-        self.post = []
+        self._post.clear()

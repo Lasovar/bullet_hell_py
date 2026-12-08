@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import numpy as np
 
-from bullethell.render.post.effect import PostEffect
+from bullethell.render.post.effect import PostEffect, PostPass, uniform_block
 
 
 class TonemapEffect(PostEffect):
-    shader = "tonemap.frag"
+    passes = (PostPass("tonemap", "tonemap.frag"),)
 
     def __init__(self, exposure: float = 1.0, saturation: float = 1.2, shoulder: float = 0.8):
-        super().__init__(uniform_floats=4)
+        super().__init__()
         self.exposure = exposure
         self.saturation = saturation
         self.shoulder = shoulder
+        self._block = uniform_block(("params", 4))  # x exposure, y saturation, z shoulder
 
-    def uniforms(self, width: int, height: int, time: float) -> np.ndarray:
-        u = self._uniforms
-        u[0], u[1], u[2] = self.exposure, self.saturation, self.shoulder
-        return u
+    def uniforms(self, name: str, width: int, height: int, time: float) -> np.ndarray:
+        self._block["params"][:3] = self.exposure, self.saturation, self.shoulder
+        return self._block

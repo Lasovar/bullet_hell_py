@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from bullethell.render.camera import Camera
-from bullethell.render.post.effect import PostChain
+from bullethell.render.post.effect import SOURCE, PostChain
 from bullethell.render.renderer import (
     INSTANCE_FLOATS,
     BackgroundParams,
@@ -31,6 +31,7 @@ from bullethell.render.sdl3.targets import SCENE_FORMAT, RenderTargets
 from bullethell.render.text import TEXT_FLOATS, TextBatch, load_font_atlas
 
 _F3 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3
+MAX_POST_INPUTS = 4  # textures one post pass may sample
 _F4 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4
 
 
@@ -99,7 +100,12 @@ class SDL3GPURenderer(Renderer):
         self._ui_target = sdl3.SDL_GPUColorTargetInfo(
             load_op=sdl3.SDL_GPU_LOADOP_LOAD, store_op=sdl3.SDL_GPU_STOREOP_STORE
         )
-        self._post_sampler = sdl3.SDL_GPUTextureSamplerBinding(sampler=self.linear_sampler)
+        self._post_samplers = (sdl3.SDL_GPUTextureSamplerBinding * MAX_POST_INPUTS)(
+            *(
+                sdl3.SDL_GPUTextureSamplerBinding(sampler=self.linear_sampler)
+                for _ in range(MAX_POST_INPUTS)
+            )
+        )
         self._font_sampler = sdl3.SDL_GPUTextureSamplerBinding(
             texture=self.font_texture, sampler=self.nearest_sampler
         )
@@ -116,7 +122,6 @@ class SDL3GPURenderer(Renderer):
                 "_depth_target",
                 "_post_target",
                 "_ui_target",
-                "_post_sampler",
                 "_font_sampler",
                 "_index_binding",
                 "_text_binding",
@@ -361,30 +366,8 @@ class SDL3GPURenderer(Renderer):
                 stats.instances += count
         sdl3.SDL_EndGPURenderPass(scene)
 
-        # 4. Post chain: ping-pong through the post targets; the last effect writes `final`.
-        effects = self._chain.active() if self._chain else []
-        seconds = time.perf_counter() - self._start
-        source = self.targets.color
-        for i, effect in enumerate(effects):
-            last = i == len(effects) - 1
-            dest = final if last else self.targets.post[i % 2]
-            fmt = self.ctx.swapchain_format if last else SCENE_FORMAT
-            w, h = (out_w, out_h) if last else (scene_w, scene_h)
-            self._post_target.texture = dest
-            self._post_target.cycle = not last
-            self._post_sampler.texture = source
-            uniforms = effect.uniforms(w, h, seconds)
-            post = sdl3.SDL_BeginGPURenderPass(cmd, self._refs["_post_target"], 1, None)
-            sdl3.SDL_BindGPUGraphicsPipeline(post, self._post_pipeline(effect.shader, fmt))
-            sdl3.SDL_BindGPUFragmentSamplers(post, 0, self._refs["_post_sampler"], 1)
-            sdl3.SDL_PushGPUFragmentUniformData(cmd, 0, uniforms.ctypes.data, uniforms.nbytes)
-            sdl3.SDL_DrawGPUPrimitives(post, 3, 1, 0, 0)
-            sdl3.SDL_EndGPURenderPass(post)
-            stats.render_passes += 1
-            stats.draw_calls += 1
-            source = dest
-        if not effects:
-            self._blit_texture(cmd, source, scene_w, scene_h, final, out_w, out_h)
+        # 4. Post chain; the last pass of the last effect writes `final`.
+        self._post_chain(cmd, final, (scene_w, scene_h), (out_w, out_h))
 
         # 5. UI text on top of the final image.
         if self._text.count:
@@ -408,6 +391,44 @@ class SDL3GPURenderer(Renderer):
             self._finish_capture(cmd, capture, out_w, out_h)
         else:
             check(sdl3.SDL_SubmitGPUCommandBuffer(cmd), "SDL_SubmitGPUCommandBuffer")
+
+    def _post_chain(self, cmd, final, scene: tuple[int, int], output: tuple[int, int]) -> None:
+        """Run every pass of every active effect. Each pass renders into its own cached target
+        (sized by the effect); the effect's last pass feeds the next effect."""
+        effects = self._chain.active() if self._chain else []
+        if not effects:
+            self._blit_texture(cmd, self.targets.color, *scene, final, *output)
+            return
+        stats = self.stats
+        seconds = time.perf_counter() - self._start
+        source = self.targets.color
+        last_effect = effects[-1]
+        for effect in effects:
+            outputs: dict[str, ctypes._Pointer] = {}
+            last_pass = effect.passes[-1]
+            for p in effect.passes:
+                to_screen = p is last_pass and effect is last_effect
+                if to_screen:
+                    size, dest = output, final
+                else:
+                    size = scene if p is last_pass else effect.pass_size(p.name, scene, output)
+                    dest = self.targets.post_texture((id(effect), p.name), *size)
+                for slot, name in enumerate(p.inputs):
+                    self._post_samplers[slot].texture = source if name == SOURCE else outputs[name]
+                self._post_target.texture = dest
+                self._post_target.cycle = not to_screen
+                fmt = self.ctx.swapchain_format if to_screen else SCENE_FORMAT
+                uniforms = effect.uniforms(p.name, size[0], size[1], seconds)
+                rp = sdl3.SDL_BeginGPURenderPass(cmd, self._refs["_post_target"], 1, None)
+                sdl3.SDL_BindGPUGraphicsPipeline(rp, self._post_pipeline(p.shader, fmt))
+                sdl3.SDL_BindGPUFragmentSamplers(rp, 0, self._post_samplers, len(p.inputs))
+                sdl3.SDL_PushGPUFragmentUniformData(cmd, 0, uniforms.ctypes.data, uniforms.nbytes)
+                sdl3.SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0)
+                sdl3.SDL_EndGPURenderPass(rp)
+                stats.render_passes += 1
+                stats.draw_calls += 1
+                outputs[p.name] = dest
+            source = outputs[last_pass.name]
 
     def _blit_texture(self, cmd, src, sw: int, sh: int, dst, dw: int, dh: int) -> None:
         blit = self._blit
