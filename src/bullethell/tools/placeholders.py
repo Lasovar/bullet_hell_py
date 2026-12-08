@@ -1,0 +1,100 @@
+"""Generate the placeholder voxel models in ``assets/models/`` (replace them with real art).
+
+``uv run python -m bullethell.tools.placeholders`` rewrites player.vox, grunt.vox and orb.vox.
+Models face +y (nose forward), z up. Emissive palette entries carry MagicaVoxel ``_emit``
+materials, so they open and edit normally in MagicaVoxel.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from bullethell import paths
+from bullethell.tools.vox import write_vox
+
+HULL, HULL_DARK, ACCENT, COCKPIT, ENGINE = 1, 2, 3, 4, 5
+ENEMY, ENEMY_DARK, ENEMY_EYE, ORB, ORB_BAND, ENEMY_ARMOR = 6, 7, 8, 9, 10, 11
+
+PALETTE = np.zeros((256, 4), dtype=np.uint8)
+PALETTE[:, 3] = 255
+PALETTE[HULL] = (205, 215, 232, 255)
+PALETTE[HULL_DARK] = (58, 66, 96, 255)
+PALETTE[ACCENT] = (30, 190, 255, 255)
+PALETTE[COCKPIT] = (130, 240, 255, 255)
+PALETTE[ENGINE] = (255, 120, 30, 255)
+PALETTE[ENEMY] = (228, 36, 132, 255)
+PALETTE[ENEMY_DARK] = (82, 16, 58, 255)
+PALETTE[ENEMY_EYE] = (255, 226, 50, 255)
+PALETTE[ORB] = (255, 255, 255, 255)
+PALETTE[ORB_BAND] = (150, 150, 175, 255)
+PALETTE[ENEMY_ARMOR] = (255, 130, 196, 255)
+
+
+def _emit(strength: float, flux: int = 0) -> dict[str, str]:
+    return {"_type": "_emit", "_emit": str(strength), "_flux": str(flux)}
+
+
+MATERIALS = {COCKPIT: _emit(0.6), ENGINE: _emit(1.0, 1), ENEMY_EYE: _emit(1.0, 1), ORB: _emit(0.8)}
+
+
+def player() -> np.ndarray:
+    """Delta-wing fighter, 15 x 17 x 3."""
+    g = np.zeros((15, 17, 3), dtype=np.uint8)
+    g[6:9, 1:14, 0:2] = HULL  # fuselage
+    g[7, 14:16, 0:2] = HULL  # nose
+    g[7, 16, 1] = ACCENT
+    for y in range(2, 10):  # delta wing, tapering towards the nose
+        half = 7 - max(0, y - 3)
+        row = g[7 - half : 8 + half, y, 0]
+        row[row == 0] = HULL
+    g[7 - 7 : 8 + 7, 2, 0] = HULL_DARK  # trailing edge
+    g[0:2, 2:5, 0:2] = ACCENT  # wingtip fins
+    g[13:15, 2:5, 0:2] = ACCENT
+    g[7, 3:8, 2] = HULL_DARK  # spine
+    g[7, 8:11, 2] = COCKPIT
+    g[5, 0:3, 0:2] = HULL_DARK  # engine pods with glowing exhausts
+    g[9, 0:3, 0:2] = HULL_DARK
+    g[5, 0, 0:2] = ENGINE
+    g[9, 0, 0:2] = ENGINE
+    return g
+
+
+def grunt() -> np.ndarray:
+    """Pincer drone, 13 x 11 x 5: rounded body, two forward claws, one glowing eye."""
+    x, y, z = np.indices((13, 11, 5))
+    body = ((x - 6) / 4.2) ** 2 + ((y - 4.5) / 3.8) ** 2 + ((z - 2) / 2.2) ** 2 <= 1.0
+    g = np.zeros((13, 11, 5), dtype=np.uint8)
+    g[body] = ENEMY
+    g[body & (z <= 0)] = ENEMY_DARK
+    g[body & (z >= 4)] = ENEMY_ARMOR
+    for cx in (1, 11):  # claws
+        g[cx : cx + 1, 4:10, 1:3] = ENEMY_DARK
+        g[cx : cx + 1, 10, 1:3] = ENEMY_ARMOR
+    g[2, 4:6, 1:3] = ENEMY_DARK  # claw roots into the body
+    g[10, 4:6, 1:3] = ENEMY_DARK
+    g[5:8, 8, 2:4] = ENEMY_EYE
+    return g
+
+
+def orb() -> np.ndarray:
+    """Bullet orb, 5 x 5 x 5: glowing sphere with a darker equator band (shows spin)."""
+    x, y, z = np.indices((5, 5, 5))
+    ball = (x - 2) ** 2 + (y - 2) ** 2 + (z - 2) ** 2 <= 2.45**2
+    g = np.where(ball, ORB, 0).astype(np.uint8)
+    g[ball & (z == 2) & ((x == 0) | (x == 4) | (y == 0) | (y == 4))] = ORB_BAND
+    return g
+
+
+MODELS = {"player": player, "grunt": grunt, "orb": orb}
+
+
+def main() -> None:
+    paths.MODEL_SRC.mkdir(parents=True, exist_ok=True)
+    for name, make in MODELS.items():
+        path = paths.MODEL_SRC / f"{name}.vox"
+        path.write_bytes(write_vox(make(), PALETTE, MATERIALS))
+        print(f"wrote {path.relative_to(paths.ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

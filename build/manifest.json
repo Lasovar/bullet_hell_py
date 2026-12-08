@@ -1,5 +1,25 @@
 {
   "version": 1,
+  "meshes": {
+    "grunt": {
+      "hash": "b0f4de25679457101b00dab64a804c5362a385af6dfa1eeb2d1d647a79b84083",
+      "outputs": [
+        "build/meshes/grunt.npz"
+      ]
+    },
+    "orb": {
+      "hash": "603a9acb2ac868bcf30b336cc176b197f7649e06749b71c35c4f21327f026150",
+      "outputs": [
+        "build/meshes/orb.npz"
+      ]
+    },
+    "player": {
+      "hash": "9c30a630edfbe0eb0909e94b3ace30c3a13a950a896a4d4a24a8fa3ed6a74d75",
+      "outputs": [
+        "build/meshes/player.npz"
+      ]
+    }
+  },
   "shaders": {
     "blur.frag": {
       "hash": "e866fea528e55ee7be0d202baa131336bf44eb59374d2299126fb9627da13d0e",
@@ -25,28 +45,28 @@
         "build/shaders/crt_signal.frag.json"
       ]
     },
-    "cube.frag": {
-      "hash": "d6618aab4424562fa5d49a03bd2855b50e1867b1a8caee580e9393904570fc2f",
-      "outputs": [
-        "build/shaders/cube.frag.spv",
-        "build/shaders/cube.frag.msl",
-        "build/shaders/cube.frag.json"
-      ]
-    },
-    "cube.vert": {
-      "hash": "5e8c00dce303340ef776166f740fae4e5fa11dd6cb691d76b00d0ebd073f2d1c",
-      "outputs": [
-        "build/shaders/cube.vert.spv",
-        "build/shaders/cube.vert.msl",
-        "build/shaders/cube.vert.json"
-      ]
-    },
     "fullscreen.vert": {
       "hash": "7d3a8a21366a7b9e0f68e5ea2a2291d6fb3dcf19fe6070f19e3c20f9d54c24ba",
       "outputs": [
         "build/shaders/fullscreen.vert.spv",
         "build/shaders/fullscreen.vert.msl",
         "build/shaders/fullscreen.vert.json"
+      ]
+    },
+    "lit.frag": {
+      "hash": "0a0116cce7acfe51faf657ba830d389041e8e73b1743f60fd0986a47cb2e59f7",
+      "outputs": [
+        "build/shaders/lit.frag.spv",
+        "build/shaders/lit.frag.msl",
+        "build/shaders/lit.frag.json"
+      ]
+    },
+    "lit.vert": {
+      "hash": "72d9e8a70bc2bbabba5cb2401bea882961e263f1efb72cd0912f966f1fa6bd35",
+      "outputs": [
+        "build/shaders/lit.vert.spv",
+        "build/shaders/lit.vert.msl",
+        "build/shaders/lit.vert.json"
       ]
     },
     "text.frag": {

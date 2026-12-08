@@ -1,6 +1,7 @@
 """Incremental asset build: ``uv run build-assets [--force]``.
 
 Shaders: ``assets/shaders/<name>.<stage>.hlsl`` → ``build/shaders/<name>.<stage>.{spv,msl,json}``.
+Meshes: ``assets/models/<name>.vox`` → ``build/meshes/<name>.npz`` (vertices, indices, size).
 
 * HLSL → SPIR-V with DXC (``dxc -spirv``), SPIR-V → MSL with SPIRV-Cross. Both come with the
   LunarG Vulkan SDK and are only needed by developers. Outputs are committed, so players never
@@ -11,11 +12,15 @@ Shaders: ``assets/shaders/<name>.<stage>.hlsl`` → ``build/shaders/<name>.<stag
   the Metal ``[[buffer/texture/sampler(n)]]`` index. That matches SDL's convention for uniform
   buffers and sampled textures. Storage buffers would collide with uniform buffers and need an
   explicit remap first.
+
+Meshes need no external tools (pure Python + NumPy). Their digest also covers the parser/mesher
+source, so changing the mesher rebuilds every mesh.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -26,26 +31,33 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
+
 from bullethell import paths
-from bullethell.assets.manifest import Manifest, digest_files
+from bullethell.assets.manifest import Manifest, digest_files, normalized_bytes
 
 # Bump when compiler flags or output formats change, so every shader rebuilds.
 SHADER_BUILD_VERSION = "1"
+MESH_BUILD_VERSION = "1"
 STAGE_PROFILES = {"vert": "vs_6_0", "frag": "ps_6_0", "comp": "cs_6_0"}
 OUTPUT_EXTENSIONS = (".spv", ".msl", ".json")
 MSL_VERSION = "20100"  # MSL 2.1
 
 
-class ShaderBuildError(RuntimeError):
+class AssetBuildError(RuntimeError):
     pass
 
 
-class ShaderCompileError(ShaderBuildError):
-    """Some shaders failed to compile; ``result`` still lists the ones that did build."""
+class PartialBuildError(AssetBuildError):
+    """Some assets failed to build; ``result`` still lists the ones that did."""
 
     def __init__(self, message: str, result: BuildResult) -> None:
         super().__init__(message)
         self.result = result
+
+
+class ShaderBuildError(AssetBuildError):
+    pass
 
 
 class ToolsMissingError(ShaderBuildError):
@@ -224,15 +236,89 @@ def build_shaders(
     manifest.save(manifest_path)  # keep what did build, even if something failed
     if result.failed:
         details = "\n\n".join(f"[{name}]\n{err}" for name, err in result.failed.items())
-        raise ShaderCompileError(
+        raise PartialBuildError(
             f"{len(result.failed)} shader(s) failed to compile:\n{details}", result
         )
     return result
 
 
-def report(result: BuildResult) -> None:
+def discover_models(src_dir: Path) -> list[Path]:
+    return sorted(src_dir.glob("*.vox")) if src_dir.exists() else []
+
+
+def mesher_sources() -> list[Path]:
+    """Code that shapes mesh output; hashed into every mesh's digest."""
+    from bullethell.render import mesh
+    from bullethell.tools import mesher, vox
+
+    return [Path(m.__file__) for m in (vox, mesher, mesh)]
+
+
+def mesh_model(source: Path, output: Path) -> None:
+    """Parse one ``.vox`` (first model) and save its mesh as ``.npz``."""
+    from bullethell.tools.mesher import MeshError, mesh_voxels
+    from bullethell.tools.vox import VoxError, load_vox
+
+    try:
+        vox = load_vox(source)
+        data = mesh_voxels(vox.models[0].grid(), vox.palette, vox.emission())
+    except (VoxError, MeshError) as exc:
+        raise AssetBuildError(str(exc)) from exc
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # Zip entries get a fixed timestamp, so identical meshes give identical files.
+    np.savez_compressed(
+        output, vertices=data.vertices, indices=data.indices, size=np.array(data.size, np.int32)
+    )
+
+
+def build_meshes(
+    *,
+    force: bool = False,
+    src_dir: Path = paths.MODEL_SRC,
+    out_dir: Path = paths.MESH_OUT,
+    manifest_path: Path = paths.MANIFEST,
+    root: Path = paths.ROOT,
+    code: list[Path] | None = None,
+) -> BuildResult:
+    """Re-mesh models whose ``.vox``, or the mesher itself, changed."""
+    manifest = Manifest.load(manifest_path, root)
+    result = BuildResult()
+    sources = discover_models(src_dir)
+    code = mesher_sources() if code is None else code
+
+    current = {s.stem for s in sources}
+    for name in manifest.names("meshes"):
+        if name not in current:
+            for path in manifest.forget("meshes", name):
+                path.unlink(missing_ok=True)
+            result.removed.append(name)
+
+    code_hash = hashlib.sha256(b"".join(normalized_bytes(p) for p in code)).hexdigest()
+    for source in sources:
+        digest = digest_files([source], root, salt=f"{MESH_BUILD_VERSION}:{code_hash}")
+        output = out_dir / f"{source.stem}.npz"
+        if not force and not manifest.is_dirty("meshes", source.stem, digest, [output]):
+            result.up_to_date.append(source.stem)
+            continue
+        try:
+            mesh_model(source, output)
+        except AssetBuildError as exc:
+            result.failed[source.stem] = str(exc)
+            continue
+        manifest.record("meshes", source.stem, digest, [output])
+        result.built.append(source.stem)
+
+    manifest.save(manifest_path)
+    if result.failed:
+        details = "\n".join(f"[{name}] {err}" for name, err in result.failed.items())
+        raise PartialBuildError(f"{len(result.failed)} model(s) failed:\n{details}", result)
+    return result
+
+
+def report(result: BuildResult, kind: str = "shaders") -> None:
+    verb = "compiled" if kind == "shaders" else "meshed  "
     for name in result.built:
-        print(f"  compiled  {name}")
+        print(f"  {verb}  {name}")
     for name in result.removed:
         print(f"  removed   {name}")
     if result.stale:
@@ -241,7 +327,13 @@ def report(result: BuildResult) -> None:
             f"{', '.join(result.stale)}"
         )
     if not (result.built or result.removed or result.stale):
-        print(f"  shaders up to date ({len(result.up_to_date)})")
+        print(f"  {kind} up to date ({len(result.up_to_date)})")
+
+
+def build_all(*, force: bool = False, require_tools: bool = True) -> None:
+    """Shaders, then meshes, with a report for each. Raises ``AssetBuildError`` on failure."""
+    report(build_shaders(force=force, require_tools=require_tools), "shaders")
+    report(build_meshes(force=force), "meshes")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -250,11 +342,10 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     print("build-assets:")
     try:
-        result = build_shaders(force=args.force)
-    except ShaderBuildError as exc:
+        build_all(force=args.force)
+    except AssetBuildError as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(1)
-    report(result)
 
 
 if __name__ == "__main__":

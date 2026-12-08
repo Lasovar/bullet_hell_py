@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from bullethell.tools.build_assets import ShaderBuildError, build_shaders, report
+from bullethell.tools.build_assets import AssetBuildError, build_all
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -19,7 +19,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-vsync", action="store_true", help="uncapped present mode")
     parser.add_argument("--driver", choices=["metal", "vulkan"], help="force a GPU driver")
     parser.add_argument("--frames", type=int, default=0, help="quit after N frames (benchmark)")
-    parser.add_argument("--count", type=int, default=5000, help="sandbox cube count")
+    parser.add_argument("--count", type=int, default=5000, help="sandbox orb count")
     parser.add_argument("--capture", metavar="PNG", help="save a frame (the last of --frames)")
     return parser.parse_args(argv)
 
@@ -28,8 +28,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     print("build-assets:")
     try:
-        report(build_shaders(require_tools=False))
-    except ShaderBuildError as exc:
+        build_all(require_tools=False)
+    except AssetBuildError as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(1)
 

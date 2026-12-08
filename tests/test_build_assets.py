@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from bullethell.tools.build_assets import (
+    PartialBuildError,
     ShaderBuildError,
     ShaderJob,
     ToolsMissingError,
@@ -95,3 +96,34 @@ def test_metadata_counts_sampler_pairs_and_ubos() -> None:
     assert meta["num_samplers"] == 1
     assert meta["num_uniform_buffers"] == 1
     assert meta["num_storage_textures"] == 0 and meta["num_storage_buffers"] == 0
+
+
+def test_incremental_mesh_build(tmp_path: Path) -> None:
+    import numpy as np
+
+    from bullethell.tools.build_assets import build_meshes
+    from bullethell.tools.vox import write_vox
+
+    models, out, manifest = tmp_path / "models", tmp_path / "meshes", tmp_path / "m.json"
+    models.mkdir()
+    code = tmp_path / "mesher_stub.py"
+    code.write_text("v1")
+    palette = np.full((256, 4), 255, dtype=np.uint8)
+    (models / "box.vox").write_bytes(write_vox(np.ones((2, 2, 2), np.uint8), palette))
+
+    def build(**kw):
+        return build_meshes(
+            src_dir=models, out_dir=out, manifest_path=manifest, root=tmp_path, code=[code], **kw
+        )
+
+    assert build().built == ["box"]
+    with np.load(out / "box.npz") as mesh:
+        assert mesh["vertices"].shape == (24, 12) and mesh["size"].tolist() == [2, 2, 2]
+    assert build().up_to_date == ["box"]
+    code.write_text("v2")  # mesher changed: rebuild everything
+    assert build().built == ["box"]
+    (models / "box.vox").unlink()
+    assert build().removed == ["box"] and not (out / "box.npz").exists()
+    (models / "bad.vox").write_bytes(b"not a vox file")
+    with pytest.raises(PartialBuildError):
+        build()
