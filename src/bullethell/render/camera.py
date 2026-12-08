@@ -30,43 +30,61 @@ class Camera:
         return (perspective(self.fov_deg, aspect, self.near, self.far) @ view).astype(np.float32)
 
     def fit(
-        self, half_width: float, half_height: float, aspect: float, margin: float = 0.04
+        self,
+        half_width: float,
+        half_height: float,
+        aspect: float,
+        *,
+        top: float = 0.04,
+        bottom: float = 0.04,
+        side: float = 0.04,
     ) -> None:
-        """Frame the rectangle ``|x| <= half_width, |y| <= half_height`` of the gameplay plane:
-        centred on screen and as large as fits, leaving ``margin`` (a fraction of the half-screen)
-        on the tighter side. Sets ``distance`` and ``target`` (tilt and fov are kept).
+        """Frame the rectangle ``|x| <= half_width, |y| <= half_height`` of the gameplay plane as
+        large as fits between the given margins (fractions of the half-screen, i.e. NDC units),
+        centred in the space they leave. Sets ``distance`` and ``target`` (tilt and fov kept).
 
-        For a plane point at ``Y = y - target_y`` the view depth is ``d + Y sin t`` and the
-        screen height ``F Y cos t / (d + Y sin t)`` (``F = 1 / tan(fov / 2)``), so the edges that
-        land at ``+-k`` have closed forms. The near (bottom) edge is the widest on screen.
+        A plane point at ``Y = y - target_y`` lands at screen height ``n = F c Y / (d + s Y)``
+        (``F = 1 / tan(fov / 2)``, ``c, s`` = cos/sin of the tilt), so the point shown at height
+        ``n`` is ``Y = n d / (F c - n s)``. The near (bottom) edge is the widest on screen.
         """
         t = math.radians(self.tilt_deg)
         f = 1.0 / math.tan(math.radians(self.fov_deg) / 2.0)
-        fc, s, k = f * math.cos(t), math.sin(t), 1.0 - margin
+        fc, s = f * math.cos(t), math.sin(t)
+        hi, lo, kx = 1.0 - top, -(1.0 - bottom), 1.0 - side
 
-        def vertical_extent(d: float) -> float:
-            """Half-screen height the rectangle spans at distance ``d`` (centred)."""
-            a, b, c = half_height * s * s, d * fc, -half_height * fc * f * math.cos(t)
-            return (-b + math.sqrt(b * b - 4.0 * a * c)) / (2.0 * a)
+        def plane_y(n: float, d: float) -> float:
+            return n * d / (fc - n * s)
 
-        def bottom_width(d: float) -> float:
-            kv = vertical_extent(d)
-            y_bottom = -kv * d / (fc + kv * s)
-            return f / aspect * half_width / (d + y_bottom * s)
+        def bottom_width(n_bottom: float, d: float) -> float:
+            return f / aspect * half_width / (d + plane_y(n_bottom, d) * s)
 
-        distance = half_height * (fc * fc - k * k * s * s) / (k * fc)  # height-bound
-        if bottom_width(distance) > k:  # width-bound: grow the distance until the bottom fits
-            lo, hi = distance, distance * 2.0
-            while bottom_width(hi) > k:
-                hi *= 2.0
-            for _ in range(40):
-                mid = (lo + hi) / 2.0
-                lo, hi = (mid, hi) if bottom_width(mid) > k else (lo, mid)
-            distance = hi
-        kv = vertical_extent(distance)
-        y_top = kv * distance / (fc - kv * s)
-        self.distance = distance
-        self.target = np.array([0.0, half_height - y_top, 0.0], dtype=np.float32)
+        # Height-bound: the field spans exactly [lo, hi].
+        d = 2.0 * half_height / (hi / (fc - hi * s) - lo / (fc - lo * s))
+        n_top = hi
+        if bottom_width(lo, d) > kx:
+            # Width-bound: move back until the bottom edge fits, centred between the margins.
+            mid, room = (hi + lo) / 2.0, (hi - lo) / 2.0
+
+            def span(d: float) -> float:  # half-height (NDC) the field covers at distance d
+                a, b = 0.0, room
+                for _ in range(50):
+                    e = (a + b) / 2.0
+                    if plane_y(mid + e, d) - plane_y(mid - e, d) < 2.0 * half_height:
+                        a = e
+                    else:
+                        b = e
+                return (a + b) / 2.0
+
+            near, far = d, d * 2.0
+            while bottom_width(mid - span(far), far) > kx:
+                far *= 2.0
+            for _ in range(50):
+                m = (near + far) / 2.0
+                near, far = (m, far) if bottom_width(mid - span(m), m) > kx else (near, m)
+            d = far
+            n_top = mid + span(d)
+        self.distance = d
+        self.target = np.array([0.0, half_height - plane_y(n_top, d), 0.0], dtype=np.float32)
 
     def project(self, points: np.ndarray, aspect: float) -> np.ndarray:
         """Normalized device coordinates ``(N, 2)`` (x right, y up, -1..1) of world ``(N, 3)``

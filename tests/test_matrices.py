@@ -39,13 +39,14 @@ def test_camera_sees_plane_with_y_up_on_screen() -> None:
 
 
 @pytest.mark.parametrize("aspect", [16 / 9, 4 / 3, 1.0, 0.6, 21 / 9])
-def test_camera_fit_frames_the_playfield(aspect: float) -> None:
+def test_camera_fit_frames_the_playfield_between_margins(aspect: float) -> None:
     from bullethell.render.camera import Camera
 
     cam = Camera(fov_deg=30.0)
-    cam.fit(20.0, 26.0, aspect, margin=0.05)
-    corners = np.array([[-20, -26, 0], [20, -26, 0], [20, 26, 0], [-20, 26, 0]], dtype=float)
+    cam.fit(36.0, 22.0, aspect, top=0.15, bottom=0.05, side=0.05)
+    corners = np.array([[-36, -22, 0], [36, -22, 0], [36, 22, 0], [-36, 22, 0]], dtype=float)
     ndc = cam.project(corners, aspect)
-    assert ndc[0, 1] == pytest.approx(-ndc[2, 1], abs=1e-4)  # centred vertically
-    assert np.abs(ndc).max() == pytest.approx(0.95, abs=1e-3)  # touches the margin on one side
-    assert np.all(np.abs(ndc) <= 0.95 + 1e-3)
+    top, bottom, width = ndc[2, 1], ndc[0, 1], ndc[1, 0]
+    assert top <= 0.85 + 1e-3 and bottom >= -0.95 - 1e-3 and width <= 0.95 + 1e-3
+    assert top + bottom == pytest.approx(0.85 - 0.95, abs=1e-3)  # centred between the margins
+    assert top == pytest.approx(0.85, abs=1e-3) or width == pytest.approx(0.95, abs=1e-3)

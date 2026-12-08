@@ -7,12 +7,13 @@ from dataclasses import dataclass
 
 @dataclass(slots=True, frozen=True)
 class Playfield:
-    """World units. 40 x 52 is the classic vertical ~3:4 field (PLAN §3); the HUD goes beside it.
-    Bullets and shots are removed once they are ``margin`` outside it."""
+    """World units. 68 x 44: wide, filling a 16:9 screen under a one-line HUD strip (the tilted
+    camera shows the far edge narrower). Bullets and shots are removed once they are ``margin``
+    outside it."""
 
-    half_width: float = 20.0
-    half_height: float = 26.0
-    margin: float = 4.0
+    half_width: float = 34.0
+    half_height: float = 22.0
+    margin: float = 2.0
 
     @property
     def rect(self) -> tuple[float, float, float, float]:
