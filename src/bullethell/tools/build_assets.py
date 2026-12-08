@@ -40,6 +40,14 @@ class ShaderBuildError(RuntimeError):
     pass
 
 
+class ShaderCompileError(ShaderBuildError):
+    """Some shaders failed to compile; ``result`` still lists the ones that did build."""
+
+    def __init__(self, message: str, result: BuildResult) -> None:
+        super().__init__(message)
+        self.result = result
+
+
 class ToolsMissingError(ShaderBuildError):
     pass
 
@@ -216,7 +224,9 @@ def build_shaders(
     manifest.save(manifest_path)  # keep what did build, even if something failed
     if result.failed:
         details = "\n\n".join(f"[{name}]\n{err}" for name, err in result.failed.items())
-        raise ShaderBuildError(f"{len(result.failed)} shader(s) failed to compile:\n{details}")
+        raise ShaderCompileError(
+            f"{len(result.failed)} shader(s) failed to compile:\n{details}", result
+        )
     return result
 
 
