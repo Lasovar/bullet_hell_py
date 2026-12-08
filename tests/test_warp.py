@@ -75,7 +75,11 @@ def test_campaign_warps_through_every_level_and_loops(monkeypatch: pytest.Monkey
     def quick(w: World) -> Script:
         yield wait(5)
 
-    monkeypatch.setattr(levels, "LEVELS", (Level("a", "violet", quick), Level("b", "ember", quick)))
+    monkeypatch.setattr(
+        levels,
+        "LEVELS",
+        (Level("a", "violet", quick, "violet"), Level("b", "ember", quick, "ember")),
+    )
     world = World(2, campaign)
     world.player.immortal = True
     seen: list[tuple[int, int]] = []

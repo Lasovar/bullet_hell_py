@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 
 GAME_TITLE = "BULLET HELL"
 TICK_SECONDS = 1.0 / 60.0
+#: What a menu reported (``Menu.handle``) -> the sound it makes.
+MENU_SOUNDS = {"move": "menu_move", "adjust": "menu_move", "select": "menu_select"}
 
 
 def back_pressed(input: InputState) -> bool:  # noqa: A002
@@ -59,9 +61,15 @@ class MenuScene(Scene):
         if not self.is_top:
             return
         if back_pressed(input) and self.on_back():
+            self.services.audio.play("menu_back")
             return
         if self.menu is not None:
-            self.menu.handle(input)
+            self.feedback(self.menu.handle(input))
+
+    def feedback(self, result: str | None) -> None:
+        """The sound for what a menu or field reported."""
+        if result in MENU_SOUNDS:
+            self.services.audio.play(MENU_SOUNDS[result])
 
     def on_back(self) -> bool:
         """Esc / Backspace / X: return True if handled (default: close this screen)."""
@@ -113,6 +121,7 @@ class TitleScene(MenuScene):
 
     def update(self, input: InputState) -> None:  # noqa: A002
         self.backdrop.tick()  # the sky drifts on under the options and scores screens
+        self.services.audio.music("title")
         if self.is_top and input.pressed(Action.QUIT):
             self._quit()
             return
@@ -169,11 +178,16 @@ class OptionsScene(MenuScene):
 
     def _set_music(self, value: int) -> None:
         self.services.preferences.music = value
-        self.services.preferences.save()
+        self._volumes_changed()
 
     def _set_sound(self, value: int) -> None:
         self.services.preferences.sound = value
-        self.services.preferences.save()
+        self._volumes_changed()
+
+    def _volumes_changed(self) -> None:
+        prefs = self.services.preferences
+        self.services.audio.set_volume(prefs.music, prefs.sound)
+        prefs.save()
 
 
 class ScoresScene(MenuScene):
@@ -193,4 +207,5 @@ class ScoresScene(MenuScene):
     def update(self, input: InputState) -> None:  # noqa: A002
         super().update(input)
         if self.is_top and (input.pressed(Action.CONFIRM) or input.pressed(Action.SHOOT)):
+            self.services.audio.play("menu_back")
             self.services.scenes.pop()

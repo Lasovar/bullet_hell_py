@@ -98,6 +98,7 @@ class Player:
             xs, angles = (FOCUS_X, FOCUS_ANGLE) if self.focused else (SPREAD_X, SPREAD_ANGLE)
             world.shots.spawn(self.x + xs, self.y + 1.8, angles, self.SHOT_SPEED, PLAYER_SHOT)
             self._cooldown = self.FIRE_EVERY
+            world.events.fired = True
 
     def _glide_home(self) -> tuple[float, float]:
         """Steering towards the spawn point: full speed when far, easing in over the last

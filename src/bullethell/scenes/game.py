@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from bullethell.core.clock import TICK_DT
 from bullethell.core.input import Action, InputState
-from bullethell.gameplay.levels import STAGES
+from bullethell.gameplay.levels import LEVELS, STAGES
 from bullethell.gameplay.world import World
 from bullethell.render.post.crt import CRTEffect
 from bullethell.render.renderer import Renderer
@@ -33,6 +33,7 @@ KILL_PUNCH_MAX = 1.0
 HIT_PUNCH = 1.2
 DEATH_PUNCH = 1.8
 WARP_RUMBLE = 0.35  # trauma held at full warp
+BIG_KILL = 500  # points: enemies worth this much go out with the big explosion
 
 
 class GameScene(Scene):
@@ -66,6 +67,7 @@ class GameScene(Scene):
         world.step(input)
         self.best = max(self.best, world.score)
         self._react(world)
+        self._sound(world)
         if world.game_over and not self._game_over_shown:
             self._game_over_shown = True
             self.services.scenes.push(GameOverScene(self.services, self))
@@ -89,6 +91,27 @@ class GameScene(Scene):
                 self.services.post.get(CRTEffect).trigger_glitch()
             except KeyError:
                 pass
+
+    def _sound(self, world: World) -> None:
+        """This tick's sounds (one of each kind at most) and the level's song."""
+        audio, events = self.services.audio, world.events
+        if not world.game_over and world.died_at is None:
+            audio.music(LEVELS[world.level].music)
+        if events.fired:
+            audio.play("shot")
+        if events.hits.shape[1]:
+            audio.play("hit")
+        if events.grazes:
+            audio.play("graze")
+        if events.destroyed:
+            big = max(e.points for e in events.destroyed) >= BIG_KILL
+            audio.play("explode_big" if big else "explode")
+        if events.player_hit:
+            audio.play("death")
+        if events.warp_started:
+            audio.play("warp")
+        if events.banner == "STAGE CLEAR":
+            audio.play("clear")
 
     def render(self, renderer: Renderer, alpha: float) -> None:
         live = self.services.scenes.top is self

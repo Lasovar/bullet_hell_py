@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from bullethell.assets.meshes import MeshLibrary
+from bullethell.audio.audio import Audio, NullAudio
 from bullethell.core.clock import FixedStepClock
 from bullethell.core.events import EventPump
 from bullethell.core.frame_stats import FrameStats
@@ -43,6 +44,7 @@ class Settings:
     effects_off: frozenset[str] = frozenset()  # names from post.effect.EFFECT_OPTIONS
     data_dir: Path | None = None  # high scores and options; None: kept in memory only
     last_name: str = ""  # the name last entered for a high score (offered again)
+    mute: bool = False  # no audio device at all (benchmarks)
 
 
 @dataclass(slots=True)
@@ -59,7 +61,21 @@ class Services:
     settings: Settings
     scores: HighScores = field(default_factory=HighScores)
     preferences: Preferences = field(default_factory=Preferences)
+    audio: Audio = field(default_factory=NullAudio)
     quit_requested: bool = False
+
+
+def open_audio(mute: bool) -> Audio:
+    """SDL3_mixer on the default device; silent if muted or there is no device."""
+    if mute:
+        return NullAudio()
+    from bullethell.audio.sdl_audio import AudioUnavailable, SDLMixerAudio
+
+    try:
+        return SDLMixerAudio()
+    except AudioUnavailable as exc:
+        print(f"audio off: {exc}")
+        return NullAudio()
 
 
 class Game:
@@ -98,7 +114,9 @@ class Game:
             settings=settings,
             scores=HighScores(data / "scores.json" if data else None),
             preferences=preferences,
+            audio=open_audio(settings.mute),
         )
+        self.services.audio.set_volume(preferences.music, preferences.sound)
         self.events = EventPump(input)
         self.overlay = DevOverlay(visible=settings.dev)
         self.watcher = None
@@ -126,6 +144,7 @@ class Game:
                 self.bloom.enabled = not self.bloom.enabled
             if input.pressed(Action.DEV_GLITCH):
                 self.crt.trigger_glitch()
+        s.audio.tick()
         s.scenes.update(input)
         input.end_tick()
 
@@ -192,6 +211,7 @@ class Game:
     def close(self) -> None:
         for scene in reversed(self.services.scenes.scenes):
             scene.exit()
+        self.services.audio.close()
         size = self.services.renderer.size
         self.services.renderer.close()
         self.ctx.close()

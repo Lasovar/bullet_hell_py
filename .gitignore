@@ -8,3 +8,6 @@ __pycache__/
 
 # Pinned SDL binaries, downloaded on first run (src/bullethell/render/sdl3/sdl.py)
 .sdl3-bin/
+
+# WAV previews of the synthesized audio (bullethell.tools.export_audio)
+build/audio_preview/

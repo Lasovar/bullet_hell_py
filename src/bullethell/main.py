@@ -33,6 +33,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="",
         help=f"switch effects off, comma-separated: {','.join(EFFECT_OPTIONS)}",
     )
+    parser.add_argument("--mute", action="store_true", help="no sound (benchmarks always)")
     parser.add_argument("--sandbox", action="store_true", help="the M2 model sandbox instead")
     parser.add_argument("--count", type=int, default=5000, help="sandbox orb count")
     parser.add_argument("--capture", metavar="PNG", help="save a frame (the last of --frames)")
@@ -84,6 +85,7 @@ def main(argv: list[str] | None = None) -> None:
             effects_off=effects_off(args.no),
             # Benchmarks run the same every time: no saved options, nothing written.
             data_dir=None if args.frames else user_data_dir(),
+            mute=args.mute or bool(args.frames),
         )
     )
     if args.frames:

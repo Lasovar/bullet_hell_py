@@ -83,7 +83,7 @@ class GameOverScene(MenuScene):
             return
         if self.naming:
             assert self.name is not None
-            self.name.handle(input)
+            self.feedback(self.name.handle(input))
             if self.name.done:
                 name = self.name.name
                 self.services.settings.last_name = name
@@ -93,7 +93,11 @@ class GameOverScene(MenuScene):
         if input.pressed(Action.QUIT):
             self.services.quit_requested = True
             return
-        self.menu.handle(input)
+        self.feedback(self.menu.handle(input))
+
+    def enter(self) -> None:
+        self.services.audio.music(None)
+        self.services.audio.play("game_over")
 
     def _retry(self) -> None:
         self.game.restart()

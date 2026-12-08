@@ -44,12 +44,17 @@ class TickEvents:
     graze_points: np.ndarray = field(default_factory=lambda: _NO_POINTS)  # bullets grazed
     #: The ship's pose (x, y, roll, pitch, lean, thrust) when it was hit, before the respawn.
     player_pose: tuple[float, ...] | None = None
+    fired: bool = False  # the player fired a volley
+    warp_started: bool = False
+    banner: str | None = None  # a banner went up ("STAGE CLEAR", ...)
 
     def reset(self) -> None:
         self.player_hit, self.kills, self.grazes = False, 0, 0
         self.destroyed.clear()
         self.hits = self.graze_points = _NO_POINTS
         self.player_pose = None
+        self.fired = self.warp_started = False
+        self.banner = None
 
 
 class World:
@@ -128,6 +133,7 @@ class World:
 
     def show_banner(self, text: str, ticks: int = 150) -> None:
         self.banner = (text, self.tick + ticks)
+        self.events.banner = text
 
     def warp_to(self, level: int, loop: int | None = None) -> Script:
         """Script step: warp to ``level`` (and campaign ``loop``, default the current one), both
@@ -136,6 +142,7 @@ class World:
         self.bullets.clear()
         self.shots.clear()
         self.warp.begin(self.tick, level, self.loop if loop is None else loop)
+        self.events.warp_started = True
         yield until(lambda: not self.warp.active)
 
     def speed(self, tick: float) -> float:

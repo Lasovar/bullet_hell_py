@@ -25,11 +25,12 @@ class Level:
     name: str
     sky: str  # key of the view's sky table (``scenes.skies.SKIES``)
     script: Callable[[World], Script]
+    music: str  # key of the song table (``audio.music.SONGS``)
 
 
 LEVELS: tuple[Level, ...] = (
-    Level("Violet Reach", "violet", level_one),
-    Level("Ember Drift", "ember", level_two),
+    Level("Violet Reach", "violet", level_one, "violet"),
+    Level("Ember Drift", "ember", level_two, "ember"),
 )
 
 

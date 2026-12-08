@@ -33,6 +33,13 @@ class PauseScene(MenuScene):
             Label("ESC RESUME    Q QUIT GAME", y=214, color=DIM),
         ]
 
+    def enter(self) -> None:
+        self.services.audio.play("pause")
+        self.services.audio.pause_music(True)
+
+    def exit(self) -> None:
+        self.services.audio.pause_music(False)
+
     def _to_title(self) -> None:
         self.services.scenes.pop()  # this overlay; then the game under it
         to_title(self.services)
