@@ -2,37 +2,37 @@
   "version": 1,
   "meshes": {
     "grunt": {
-      "hash": "3533d7ec11d19a91100ddfe61bb9a865d4c3bf9d51a1735b5f1279b3e2bdd6dc",
+      "hash": "000cc2c6484b69baf66635da564e495b68a3c3269f8e3be7922347197741ad83",
       "outputs": [
         "build/meshes/grunt.npz"
       ]
     },
     "needle": {
-      "hash": "fdc6ccdc71454b1ae6f48cf849c4c2c0d263a6760ea04c935eefd5455f72e902",
+      "hash": "f36df5a98104921c47b6d026e60c32da6f563a87c31d9860a5d3e0a21d671dbb",
       "outputs": [
         "build/meshes/needle.npz"
       ]
     },
     "orb": {
-      "hash": "11af89bb98882dcfe24e7a9be91586720331b6ade2a59d012050e9df6a0df3c6",
+      "hash": "bd05784d88a9a4ffc33e708af13b08937e45f77d17932537611a76b3e3c1a49a",
       "outputs": [
         "build/meshes/orb.npz"
       ]
     },
     "player": {
-      "hash": "94e53db0914d5618d647cc892715dd0857fd20fe4627188b04d99f52acd8ad11",
+      "hash": "981bb49ff9b4df826a6c8209413fcd628fe57a1d1c9814a69429ebb164ffe190",
       "outputs": [
         "build/meshes/player.npz"
       ]
     },
     "shot": {
-      "hash": "28897502dc11d4c0b9ddda1c9d106b54603785cc45bb861eb0df866797fc25ab",
+      "hash": "786c5d4a39c581446f9f96ea8570468395fb4ed6d0d7a9927304765d1a0ad5d7",
       "outputs": [
         "build/meshes/shot.npz"
       ]
     },
     "turret": {
-      "hash": "7d052fe7c752b26b2535a7af5455d3f672436cbdd033e90b83d74abd69674fa1",
+      "hash": "35485b27d06b1c690e7254114eee65668ae387c153c0f15b2d8faac50b435313",
       "outputs": [
         "build/meshes/turret.npz"
       ]

@@ -32,11 +32,16 @@ class MeshError(ValueError):
     pass
 
 
+#: Surface voxel row (``MeshData.voxels``): centre in model space, linear colour, emission.
+VOXEL_FLOATS = 7
+
+
 @dataclass(slots=True)
 class MeshData:
     vertices: np.ndarray  # (V, VERTEX_FLOATS) float32
     indices: np.ndarray  # (I,) uint16
     size: tuple[int, int, int]  # grid size in voxels
+    voxels: np.ndarray  # (K, VOXEL_FLOATS) float32: the visible voxels (what a shatter throws)
 
     @property
     def quads(self) -> int:
@@ -164,4 +169,23 @@ def mesh_voxels(
         diag02 = ao_levels[:, 0] + ao_levels[:, 2] >= ao_levels[:, 1] + ao_levels[:, 3]
         pattern = np.where(diag02[:, None], [0, 1, 2, 0, 2, 3], [1, 2, 3, 1, 3, 0])
         indices[:] = (pattern + 4 * np.arange(n)[:, None]).ravel()
-    return MeshData(vertices, indices, shape)
+    return MeshData(vertices, indices, shape, surface_voxels(grid, colors, emission))
+
+
+def surface_voxels(grid: np.ndarray, colors: np.ndarray, emission: np.ndarray) -> np.ndarray:
+    """``(K, VOXEL_FLOATS)`` rows for every voxel with at least one visible face: its centre in
+    model space (same pivot as the mesh), linear colour and emission. Hidden inner voxels are
+    left out: a shatter only throws what could be seen."""
+    occupied = grid > 0
+    padded = np.pad(occupied, 1)
+    shape = grid.shape
+    inner = occupied.copy()
+    for offset in np.concatenate([np.eye(3, dtype=np.int64), -np.eye(3, dtype=np.int64)]):
+        inner &= _shifted(padded, offset, shape)
+    index = np.argwhere(occupied & ~inner)  # (K, 3), C order: deterministic
+    palette_index = grid[tuple(index.T)]
+    voxels = np.empty((len(index), VOXEL_FLOATS), dtype=np.float32)
+    voxels[:, :3] = index + 0.5 - np.array(shape, dtype=np.float32) / 2.0
+    voxels[:, 3:6] = colors[palette_index]
+    voxels[:, 6] = emission[palette_index]
+    return voxels

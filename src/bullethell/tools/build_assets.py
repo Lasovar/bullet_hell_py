@@ -267,7 +267,11 @@ def mesh_model(source: Path, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     # Zip entries get a fixed timestamp, so identical meshes give identical files.
     np.savez_compressed(
-        output, vertices=data.vertices, indices=data.indices, size=np.array(data.size, np.int32)
+        output,
+        vertices=data.vertices,
+        indices=data.indices,
+        size=np.array(data.size, np.int32),
+        voxels=data.voxels,
     )
 
 
