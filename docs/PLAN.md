@@ -1,0 +1,195 @@
+# bullet_hell_py: Design Plan
+
+## 1. Vision
+A top-down vertical space shooter (bullet hell). Gameplay is simple and readable; the presentation is not. Voxel-art ships, enemies and bullets rendered as real 3D meshes on a tilted camera; a procedural space background with nebulas, galaxies and twinkling stars; a heavy post-processing chain (bloom, CRT, chromatic aberration, hit blur, warp). 8-bit style audio.
+
+Python sets the CPU budget, so the design pushes everything bulk or visual to NumPy (CPU, vectorized) and the GPU (shaders, instancing).
+
+## 2. Course requirements (mandatory)
+This is a Python course final project. The following must be visibly present and are checked at the end of every milestone:
+
+- [ ] Object-oriented design throughout (classes with clear responsibilities, encapsulation)
+- [ ] Inheritance hierarchies (at least the ones in §6)
+- [ ] Abstract base classes with polymorphic use (`Renderer`, `PostEffect`, `Scene`, `Pattern`, `Enemy`, `Widget`)
+- [ ] UML class diagram generated from the code (`tools/gen_uml.sh`, Mermaid output, tidied in draw.io)
+- [ ] Short design write-up explaining "objects for logic, arrays for bulk data"
+
+OOP lives in cold paths (dozens of objects, per-frame or rarer). Hot paths are NumPy. These two never conflict.
+
+## 3. Tech stack and decisions
+
+| Area | Decision | Why |
+|---|---|---|
+| Env/packaging | uv, `pyproject.toml`, `uv.lock`, Python 3.13 pinned in `.python-version` | One command; uv downloads Python itself |
+| Platform layer | PySDL3 (pin exact version; currently beta 0.9.x) | Bundles SDL3, mixer, image, ttf, shadercross for Win/Mac/Linux x64+arm64 |
+| GPU API | SDL GPU, **Vulkan + Metal only** | No DXC/DXIL dependency. Windows uses Vulkan |
+| Shader source | HLSL → shadercross → `.spv` + `.msl` | Write once; shadercross native input |
+| Bulk data | NumPy struct-of-arrays pools | C-speed updates; arrays double as instance buffers |
+| ECS | **None.** Pools + plain classes | Python ECS libs store Python objects; no cache benefit |
+| Bullet behaviour | Parametric per-bullet data + Python coroutine emitters | Per-pattern Python, per-bullet data |
+| Art | MagicaVoxel `.vox` → meshes at build time, rendered as instanced 3D | Free rotation/banking, dynamic lighting, voxel shatter |
+| Camera | Perspective, tilted ~20–30° from top-down; gameplay on a flat plane | Shows voxel sides; collisions stay 2D |
+| Resolution | Native, with a render-scale setting (0.5–1.0) | Pixel count is GPU cost, not Python cost |
+| Gameplay tick | Fixed 60 Hz, render interpolation | Determinism, consistent patterns |
+| Audio | SDL3_mixer; 8-bit style SFX/music as WAV/OGG in `assets/audio/` | Bundled with PySDL3 |
+| Fallback | pygame-ce + ModernGL renderer behind the same `Renderer` ABC | If lecturer rejects PySDL3 |
+
+### Open questions
+- Lecturer approval: PySDL3 vs pygame-ce + ModernGL. Build behind `Renderer` ABC so the answer changes one module.
+- Does PySDL3's bundled shadercross compile HLSL on macOS (i.e. does it ship DXC)? Verified in M0. If not: author shaders the same way, but compile with a dev-only tool (`glslc`/DXC via Homebrew) into committed `.spv`, then shadercross SPIR-V → MSL. Players never need a compiler either way.
+- Playfield shape: default is a vertical playfield (~3:4) centered, HUD panels on the sides (classic layout). Revisit after M3 playtest.
+
+## 4. Running and building
+- `run.sh` / `run.bat`: install uv if missing (official installer), then `uv run game`.
+- `[project.scripts]`: `game = "bullethell.main:main"`, `build-assets = "bullethell.tools.build_assets:main"`.
+- `game` calls the asset build first. The build is **incremental**: it hashes every source file (shader + includes, `.vox`) into `build/manifest.json` and only rebuilds what changed.
+- Build outputs in `build/` are **committed**, so a fresh clone runs even without a shader compiler.
+- Dev mode (`uv run game --dev`): shader hot-reload on file change, debug overlay (frame time, pool counts, draw calls).
+
+## 5. Repository layout
+```
+run.sh, run.bat
+pyproject.toml, uv.lock, .python-version
+CLAUDE.md
+src/bullethell/
+  main.py              # entry point: build assets, create Game, run
+  game.py              # Game: owns services + SceneManager, main loop
+  core/                # clock (fixed step), input, events, rng, math (matrices)
+  render/
+    renderer.py        # Renderer ABC
+    sdl3/              # SDL3GPURenderer, pipelines, buffers, render targets
+    post/              # PostEffect ABC + effects, PostChain
+    mesh.py            # mesh data, GPU upload
+    camera.py
+  assets/              # loaders: shaders, meshes, audio, fonts; manifest
+  gameplay/
+    pools.py           # BulletPool, ParticlePool (NumPy SoA)
+    emitters.py        # Emitter, scheduler, wait()
+    patterns/          # Pattern ABC + concrete patterns
+    enemies/           # Enemy ABC + Grunt, Turret, Boss (+ Phase)
+    player.py
+    collision.py       # vectorized circle tests
+    waves.py           # level/wave scripts
+  scenes/              # Scene ABC, SceneManager, Menu/Game/Pause/GameOver
+  ui/                  # Widget ABC, Label, Button, ScoreBoard, HealthBar
+  audio/
+  tools/
+    build_assets.py
+    vox.py             # .vox parser
+    mesher.py          # face culling, greedy meshing, baked AO
+assets/
+  shaders/             # .hlsl (+ shared includes)
+  models/              # .vox
+  audio/, fonts/
+build/                 # compiled .spv/.msl, meshes (.npz), manifest.json  (committed)
+tools/gen_uml.sh
+docs/PLAN.md, docs/uml/, docs/report/
+tests/
+```
+
+## 6. Architecture
+
+### Frame
+```
+poll input → fixed-step update (0..n ticks) → render(alpha)
+update: scene.update(dt) → emitters resume → pools.update → collisions → spawn/despawn
+render: background → opaque voxel instances → emissive/bullets → particles → post chain → UI → present
+```
+
+### Class hierarchies (course showcase, cold paths)
+- `Renderer(ABC)` → `SDL3GPURenderer`, (fallback) `ModernGLRenderer`
+  - interface: `begin_frame()`, `draw_background(params)`, `draw_instances(mesh, instance_array)`, `draw_particles(pool)`, `post_process(chain)`, `draw_ui(...)`, `end_frame()`
+- `PostEffect(ABC)` → `BloomEffect`, `WarpBlurEffect`, `HitBlurEffect`, `ChromaticAberrationEffect`, `CRTEffect`; `PostChain` composes them
+- `Scene(ABC)` → `MenuScene`, `GameScene`, `PauseScene`, `GameOverScene`; `SceneManager` is a stack
+- `Enemy(ABC)` → `Grunt`, `Turret`, `Boss` (`Boss` has `list[Phase]`)
+- `Pattern(ABC)` → `Ring`, `Spiral`, `AimedBurst`, ... each produces an emitter coroutine
+- `Widget(ABC)` → `Label`, `Button`, `ScoreBoard`, `HealthBar`
+- `Pool` base → `BulletPool`, `ParticlePool` (encapsulates arrays; `spawn`, `update`, `kill`, `instance_view`)
+
+### Bullet pools (hot path)
+Struct-of-arrays, fixed capacity (e.g. 8192 enemy bullets, 1024 player bullets), float32:
+`pos(N,2) angle speed accel ang_vel radius age lifetime damage mesh_id color(N,4) emissive alive(bool) kind(uint8)`
+plus an optional scheduled change: `change_at`, `new_speed`, `new_ang_vel`, `aim_flag`.
+
+- update: vectorized `ang += ang_vel*dt; speed += accel*dt; pos += speed*[cos,sin]*dt; age += dt`, then masked application of scheduled changes, then masked kind-specific updates (homing, bounce).
+- spawn: free-slot index stack; spawning a ring of 64 = one slice write.
+- despawn: masked `alive=False` (out of bounds, lifetime, hit) and push slots back.
+- render: build instance data from alive slots with NumPy (`np.flatnonzero(alive)` + fancy indexing) into a preallocated float32 buffer, upload once per pool per frame.
+
+### Emitters and patterns
+Patterns are Python generator coroutines run by a scheduler once per tick:
+```python
+def spiral(e: Emitter):
+    angle = 0.0
+    for _ in range(120):
+        e.ring(count=6, speed=90, angle=angle, ang_vel=0.4)
+        angle += 0.25
+        yield wait(3)  # ticks
+```
+Emitter helpers (`ring`, `fan`, `aimed`, `line`) write directly into the pool. Coroutines can `yield wait(n)`, `yield until(cond)`, and spawn child emitters.
+
+### Collision
+- Player vs enemy bullets: one vectorized distance test per tick (tiny player hitbox, classic).
+- Player bullets vs enemies: N×M broadcast (M is small). Add a uniform grid only if profiling demands it.
+- Graze detection for free from the same distance array.
+
+### Voxel pipeline
+- `.vox` parser (chunk format) → dense voxel grid + palette.
+- Mesher: cull hidden faces, greedy-merge coplanar same-colour faces, bake per-vertex ambient occlusion.
+- Vertex: position, normal, color, AO, emissive flag. Palette entries flagged emissive (by MagicaVoxel material or a naming convention) render >1.0 for bloom.
+- Saved as `.npz` in `build/meshes/`.
+- Shader: one lit pipeline (directional + ambient + AO), instanced. Up to a handful of dynamic point lights (bullets/explosions nearby) as uniforms.
+- **Shatter**: on enemy death, spawn one particle per surface voxel (position + colour from the voxel grid) with outward random velocity; rendered as instanced cubes.
+
+### Background (procedural, full-screen shader)
+- 3–4 hashed star layers with parallax by `distance * layer_speed`; per-star twinkle `sin(time*freq + hash)` on brightness/size.
+- Stars drawn as short segments along scroll direction with length ∝ `speed * layer_depth` (trails for free, streaks during warp).
+- Nebula: fbm noise, slow drift, per-level palette.
+- Occasional distant galaxy (procedural spiral or texture) drifting past.
+- Optional mid layer of voxel asteroids/debris at parallax speed.
+
+### Warp transition
+One `warp` scalar 0→1→0 on an easing curve drives: scroll speed, star streak length, directional motion blur (excluding player), chromatic aberration, bloom intensity, white flash at peak (hides level/palette switch). Gameplay: clear bullets, player invulnerable, ease player to center.
+
+### Post chain (order)
+1. Scene into RGBA16F HDR target at render scale
+2. Bloom: threshold → downsample chain with blur → additive upsample
+3. Warp directional blur
+4. Hit blur / chromatic aberration pulses (driven by events)
+5. Tonemap
+6. CRT last: curvature, scanlines, vignette, slight mask; toggleable in options
+Screen shake: camera offset with decaying noise, not a post pass.
+
+### Particles
+Start with analytic GPU particles: position = f(spawn params, t) computed in the vertex shader, CPU only appends spawn records. Compute-shader particles (SDL GPU supports compute on Vulkan and Metal) are a stretch goal.
+
+## 7. Performance budget
+- Target 60 fps on a mid-range laptop at 1080p, render scale 1.0.
+- Python update budget per tick: < 6 ms with 5k enemy bullets + 500 player bullets + 50 enemies.
+- Draw calls: one per mesh type per pass (instanced). Target < 50 per frame.
+- The debug overlay shows tick time, render time, pool counts and draw calls; every milestone reports these.
+
+## 8. Milestones
+Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course checklist reviewed, Decisions log updated.
+
+- **M0 Spike (decision gate):** uv project + run scripts; SDL window on Mac; GPU device with SPIRV|MSL; compile one HLSL shader through PySDL3 shadercross (record whether HLSL works on macOS); draw 5,000 instanced cubes from a NumPy array; one full-screen post pass (simple CRT). Report frame time. **Stop and report before M1.**
+- **M1 Core:** `Game`, fixed-step clock, input mapping, `SceneManager` + `Scene` ABC, `Renderer` ABC + SDL3 implementation skeleton, incremental asset build with manifest, dev overlay, shader hot-reload.
+- **M2 Voxel pipeline:** `.vox` parser, mesher (cull + greedy + AO), mesh upload, lit instanced pipeline, emissive, tilted camera. Test with 2–3 placeholder models.
+- **M3 Gameplay core:** player movement/focus mode/shooting, `BulletPool`, emitter scheduler + 4 patterns, collision, 2 enemy types, one wave script, lives/score.
+- **M4 Background + warp:** starfield, nebula, galaxy, parallax, warp transition between two levels.
+- **M5 Post chain:** HDR target, bloom, hit blur, chromatic aberration, CRT, screen shake, options toggles.
+- **M6 Particles + shatter:** analytic particles, hit sparks, voxel shatter on death.
+- **M7 Content + UI + audio:** menus, HUD, scoreboard (local high scores in JSON), boss with phases, 2–3 levels, SFX and music.
+- **M8 Polish + deliverables:** balancing, UML generation, design write-up, README with screenshots, final cross-platform check (Mac + Linux/Windows on Vulkan).
+
+## 9. Testing
+- Unit tests for: `.vox` parser, mesher (face counts on known shapes), pool spawn/kill/free-list invariants, collision math, emitter scheduler timing, asset manifest incremental logic.
+- Headless pool/pattern benchmark (`tests/bench_pools.py`) to track update cost per tick.
+
+## 10. Decisions log
+- 2026-12-08: PySDL3 + SDL GPU chosen; Vulkan + Metal only (no D3D12).
+- 2026-12-08: No ECS; NumPy pools for bulk entities, plain classes for the rest.
+- 2026-12-08: Bullets are parametric data; patterns are Python coroutines; gameplay bullets stay on CPU, particles go GPU.
+- 2026-12-08: Voxel art authored in MagicaVoxel, rendered as real instanced meshes; pre-rendered sprites only as a pure-pygame fallback.
+- 2026-12-08: uv for one-command setup; compiled assets committed.
+- 2026-12-08: Smooth (not pixel-snapped) procedural background; native resolution with render scale.

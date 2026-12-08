@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+# build/ is committed on purpose (compiled shaders + meshes), see docs/PLAN.md §4
