@@ -1,6 +1,7 @@
 // Lit instanced meshes, per pixel: sun (wrapped by AO), sky/ground hemisphere ambient x AO,
 // up to 4 point lights, a rim light that keeps silhouettes readable against space, unlit
-// emission, and the hit flash. Output is linear HDR (the tonemap pass maps it to the display).
+// emission (white-hot when strong), and the hit flash. Output is linear HDR (the tonemap pass
+// maps it to the display).
 // Clipped draws discard fragments outside a world-space rect (the playfield edge).
 
 cbuffer Lighting : register(b0, space3)
@@ -19,6 +20,10 @@ cbuffer Clip : register(b1, space3)
 {
     float4 clip_rect;  // world xy (min, max); min > max disables clipping
 };
+
+static const float HEAT_START = 1.2;  // emission where glow starts to whiten
+static const float HEAT_RANGE = 1.4;  // emission over which it reaches HEAT_MAX
+static const float HEAT_MAX = 0.85;   // the hottest glow keeps a little of its colour
 
 struct PSInput
 {
@@ -56,9 +61,21 @@ float4 main(PSInput input) : SV_Target0
     }
 
     float3 c = albedo * light;
+    float e = input.emission_flash.x;
+    // Rim light on unlit surfaces only: what glows needs no help, and thin glowing things (the
+    // player's shots) would turn pale with it.
     float3 view = normalize(eye.xyz - input.world_pos);
-    c += rim_color.rgb * eye.w * pow(1.0 - saturate(dot(n, view)), 3.0) * ao;
-    c += albedo * input.emission_flash.x;
+    float facing = saturate(dot(n, view));
+    float rim = pow(1.0 - facing, 3.0) * ao * saturate(1.0 - e);
+    c += rim_color.rgb * eye.w * rim;
+    // Glow, white-hot when strong: past HEAT_START the emitted colour runs towards white (at the
+    // brightness of its strongest channel) on the faces turned to the camera, while the faces
+    // turned away keep the colour. A bullet reads as a white core in a coloured ring, hot light
+    // no coloured backdrop can match; sparks and flames burn white at the centre too.
+    float core = smoothstep(0.55, 0.9, facing);
+    float heat = saturate((e - HEAT_START) / HEAT_RANGE) * HEAT_MAX * core;
+    float peak = max(albedo.r, max(albedo.g, albedo.b));
+    c += lerp(albedo, peak.xxx, heat) * e;
     c = lerp(c, float3(1.6, 1.6, 1.6), saturate(input.emission_flash.y));
     return float4(c, 1.0);
 }

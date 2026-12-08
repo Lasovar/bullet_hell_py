@@ -37,6 +37,7 @@ class FakeRenderer(Renderer):
         self.text: list[str] = []
         self.backgrounds: list[tuple] = []
         self.particle_draws: list[tuple[int, int, int, float]] = []
+        self.outlines: dict[int, float] = {}  # stream id: outline width of its last draw
 
     def create_mesh(self, vertices, indices) -> MeshHandle:
         self.meshes += 1
@@ -72,9 +73,10 @@ class FakeRenderer(Renderer):
     def set_clip_rect(self, rect) -> None:
         self.clip = rect
 
-    def draw_instances(self, mesh, stream, count, *, first=0, clip=True) -> None:
+    def draw_instances(self, mesh, stream, count, *, first=0, clip=True, outline=0.0) -> None:
         assert stream.id in self.streams and first + count <= stream.capacity
         self.draws.append((mesh.id, stream.id, first, count, clip))
+        self.outlines[stream.id] = outline
 
     def draw_particles(self, mesh, stream, count, time) -> None:
         assert stream.id in self.streams and count <= stream.capacity
@@ -297,6 +299,23 @@ def test_kills_jolt_slightly_and_never_stack() -> None:
     world.events.destroyed[:] = [Turret(0.0, 10.0, [])]
     scene._react(world)
     assert grunt < shake.trauma <= 0.5  # bigger enemies jolt more, but only slightly
+
+
+def test_enemies_are_outlined_and_bullets_are_not() -> None:
+    renderer = FakeRenderer()
+    services = make_services(renderer)
+    scene = GameScene(services, "stage1")
+    services.scenes.push(scene)
+    services.scenes.apply_pending()
+    world = scene.world
+    world.spawn(Turret(0.0, 10.0, []))
+    world.bullets.spawn(np.array([0.0]), 0.0, 0.0, 0.0, PINK_ORB)
+    services.scenes.update(services.input)
+    renderer.begin_frame()
+    services.scenes.render(renderer, 0.5)
+    view = scene.view
+    assert renderer.outlines[view.enemy_rows["turret"][1].id] > 0.0
+    assert renderer.outlines[view.bullet_stream.id] == 0.0
 
 
 def test_shake_can_be_switched_off() -> None:

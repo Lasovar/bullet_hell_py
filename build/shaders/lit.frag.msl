@@ -36,80 +36,81 @@ struct main0_in
 fragment main0_out main0(main0_in in [[stage_in]], constant type_Lighting& Lighting [[buffer(0)]], constant type_Clip& Clip [[buffer(1)]])
 {
     main0_out out = {};
-    bool _76;
+    bool _81;
     if (Clip.clip_rect.x <= Clip.clip_rect.z)
     {
-        bool _75;
+        bool _80;
         if (!any(in.in_var_TEXCOORD0.xy < Clip.clip_rect.xy))
         {
-            _75 = any(in.in_var_TEXCOORD0.xy > Clip.clip_rect.zw);
+            _80 = any(in.in_var_TEXCOORD0.xy > Clip.clip_rect.zw);
         }
         else
         {
-            _75 = true;
+            _80 = true;
         }
-        _76 = _75;
+        _81 = _80;
     }
     else
     {
-        _76 = false;
+        _81 = false;
     }
-    if (_76)
+    if (_81)
     {
         discard_fragment();
     }
-    float3 _79 = fast::normalize(in.in_var_TEXCOORD1);
-    float3 _105 = (mix(Lighting.ground.xyz, Lighting.sky.xyz, float3((_79.z * 0.5) + 0.5)) * in.in_var_TEXCOORD2.w) + ((Lighting.sun_color.xyz * fast::clamp(dot(_79, Lighting.sun_dir.xyz), 0.0, 1.0)) * mix(0.5, 1.0, in.in_var_TEXCOORD2.w));
-    int _108 = int(Lighting.counts.x);
-    float3 _137;
-    if (0 < _108)
+    float3 _84 = fast::normalize(in.in_var_TEXCOORD1);
+    float3 _110 = (mix(Lighting.ground.xyz, Lighting.sky.xyz, float3((_84.z * 0.5) + 0.5)) * in.in_var_TEXCOORD2.w) + ((Lighting.sun_color.xyz * fast::clamp(dot(_84, Lighting.sun_dir.xyz), 0.0, 1.0)) * mix(0.5, 1.0, in.in_var_TEXCOORD2.w));
+    int _113 = int(Lighting.counts.x);
+    float3 _142;
+    if (0 < _113)
     {
-        float3 _117 = Lighting.lights[0].xyz - in.in_var_TEXCOORD0;
-        float _118 = length(_117);
-        float _122 = fast::clamp(1.0 - (_118 / Lighting.lights[0].w), 0.0, 1.0);
-        _137 = _105 + ((((Lighting.lights[1].xyz * Lighting.lights[1].w) * _122) * _122) * fast::clamp((dot(_79, _117 / float3(precise::max(_118, 9.9999997473787516355514526367188e-05))) * 0.800000011920928955078125) + 0.20000000298023223876953125, 0.0, 1.0));
+        float3 _122 = Lighting.lights[0].xyz - in.in_var_TEXCOORD0;
+        float _123 = length(_122);
+        float _127 = fast::clamp(1.0 - (_123 / Lighting.lights[0].w), 0.0, 1.0);
+        _142 = _110 + ((((Lighting.lights[1].xyz * Lighting.lights[1].w) * _127) * _127) * fast::clamp((dot(_84, _122 / float3(precise::max(_123, 9.9999997473787516355514526367188e-05))) * 0.800000011920928955078125) + 0.20000000298023223876953125, 0.0, 1.0));
     }
     else
     {
-        _137 = _105;
+        _142 = _110;
     }
-    float3 _166;
-    if (1 < _108)
+    float3 _171;
+    if (1 < _113)
     {
-        float3 _146 = Lighting.lights[2].xyz - in.in_var_TEXCOORD0;
-        float _147 = length(_146);
-        float _151 = fast::clamp(1.0 - (_147 / Lighting.lights[2].w), 0.0, 1.0);
-        _166 = _137 + ((((Lighting.lights[3].xyz * Lighting.lights[3].w) * _151) * _151) * fast::clamp((dot(_79, _146 / float3(precise::max(_147, 9.9999997473787516355514526367188e-05))) * 0.800000011920928955078125) + 0.20000000298023223876953125, 0.0, 1.0));
+        float3 _151 = Lighting.lights[2].xyz - in.in_var_TEXCOORD0;
+        float _152 = length(_151);
+        float _156 = fast::clamp(1.0 - (_152 / Lighting.lights[2].w), 0.0, 1.0);
+        _171 = _142 + ((((Lighting.lights[3].xyz * Lighting.lights[3].w) * _156) * _156) * fast::clamp((dot(_84, _151 / float3(precise::max(_152, 9.9999997473787516355514526367188e-05))) * 0.800000011920928955078125) + 0.20000000298023223876953125, 0.0, 1.0));
     }
     else
     {
-        _166 = _137;
+        _171 = _142;
     }
-    float3 _195;
-    if (2 < _108)
+    float3 _200;
+    if (2 < _113)
     {
-        float3 _175 = Lighting.lights[4].xyz - in.in_var_TEXCOORD0;
-        float _176 = length(_175);
-        float _180 = fast::clamp(1.0 - (_176 / Lighting.lights[4].w), 0.0, 1.0);
-        _195 = _166 + ((((Lighting.lights[5].xyz * Lighting.lights[5].w) * _180) * _180) * fast::clamp((dot(_79, _175 / float3(precise::max(_176, 9.9999997473787516355514526367188e-05))) * 0.800000011920928955078125) + 0.20000000298023223876953125, 0.0, 1.0));
+        float3 _180 = Lighting.lights[4].xyz - in.in_var_TEXCOORD0;
+        float _181 = length(_180);
+        float _185 = fast::clamp(1.0 - (_181 / Lighting.lights[4].w), 0.0, 1.0);
+        _200 = _171 + ((((Lighting.lights[5].xyz * Lighting.lights[5].w) * _185) * _185) * fast::clamp((dot(_84, _180 / float3(precise::max(_181, 9.9999997473787516355514526367188e-05))) * 0.800000011920928955078125) + 0.20000000298023223876953125, 0.0, 1.0));
     }
     else
     {
-        _195 = _166;
+        _200 = _171;
     }
-    float3 _224;
-    if (3 < _108)
+    float3 _229;
+    if (3 < _113)
     {
-        float3 _204 = Lighting.lights[6].xyz - in.in_var_TEXCOORD0;
-        float _205 = length(_204);
-        float _209 = fast::clamp(1.0 - (_205 / Lighting.lights[6].w), 0.0, 1.0);
-        _224 = _195 + ((((Lighting.lights[7].xyz * Lighting.lights[7].w) * _209) * _209) * fast::clamp((dot(_79, _204 / float3(precise::max(_205, 9.9999997473787516355514526367188e-05))) * 0.800000011920928955078125) + 0.20000000298023223876953125, 0.0, 1.0));
+        float3 _209 = Lighting.lights[6].xyz - in.in_var_TEXCOORD0;
+        float _210 = length(_209);
+        float _214 = fast::clamp(1.0 - (_210 / Lighting.lights[6].w), 0.0, 1.0);
+        _229 = _200 + ((((Lighting.lights[7].xyz * Lighting.lights[7].w) * _214) * _214) * fast::clamp((dot(_84, _209 / float3(precise::max(_210, 9.9999997473787516355514526367188e-05))) * 0.800000011920928955078125) + 0.20000000298023223876953125, 0.0, 1.0));
     }
     else
     {
-        _224 = _195;
+        _229 = _200;
     }
-    out.out_var_SV_Target0 = float4(mix(((in.in_var_TEXCOORD2.xyz * _224) + (((Lighting.rim_color.xyz * Lighting.eye.w) * powr(1.0 - fast::clamp(dot(_79, fast::normalize(Lighting.eye.xyz - in.in_var_TEXCOORD0)), 0.0, 1.0), 3.0)) * in.in_var_TEXCOORD2.w)) + (in.in_var_TEXCOORD2.xyz * in.in_var_TEXCOORD3.x), float3(1.60000002384185791015625), float3(fast::clamp(in.in_var_TEXCOORD3.y, 0.0, 1.0))), 1.0);
+    float _238 = fast::clamp(dot(_84, fast::normalize(Lighting.eye.xyz - in.in_var_TEXCOORD0)), 0.0, 1.0);
+    out.out_var_SV_Target0 = float4(mix(((in.in_var_TEXCOORD2.xyz * _229) + ((Lighting.rim_color.xyz * Lighting.eye.w) * ((powr(1.0 - _238, 3.0) * in.in_var_TEXCOORD2.w) * fast::clamp(1.0 - in.in_var_TEXCOORD3.x, 0.0, 1.0)))) + (mix(in.in_var_TEXCOORD2.xyz, float3(precise::max(in.in_var_TEXCOORD2.x, precise::max(in.in_var_TEXCOORD2.y, in.in_var_TEXCOORD2.z))), float3((fast::clamp((in.in_var_TEXCOORD3.x - 1.2000000476837158203125) * 0.71428573131561279296875, 0.0, 1.0) * 0.85000002384185791015625) * smoothstep(0.550000011920928955078125, 0.89999997615814208984375, _238))) * in.in_var_TEXCOORD3.x), float3(1.60000002384185791015625), float3(fast::clamp(in.in_var_TEXCOORD3.y, 0.0, 1.0))), 1.0);
     return out;
 }
 

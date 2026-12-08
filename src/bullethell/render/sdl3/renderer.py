@@ -42,6 +42,7 @@ _F3 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3
 MAX_POST_INPUTS = 4  # textures one post pass may sample
 HUD_GAIN = 1.35  # game UI text is lifted a little so the tonemap shoulder leaves it at full colour
 NEBULA_DIVISOR = 4  # the sky's nebula renders at 1/4 of the scene size per axis
+OUTLINE_TINT = 0.012  # outlines are near black, with a trace of the outlined thing's colour
 _F4 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4
 
 
@@ -74,6 +75,9 @@ class SDL3GPURenderer(Renderer):
         self._draws: list[tuple[MeshHandle, InstanceStream, int, int, bool]] = []
         #: (mesh, stream, count, time) per queued particle draw
         self._particle_draws: list[tuple[MeshHandle, InstanceStream, int, float]] = []
+        self._outline_draws: list[tuple[MeshHandle, InstanceStream, int, int, float]] = []
+        # outline.vert cbuffer Outline: width (world units), share of the tint in the rim
+        self._outline = np.array([0.0, OUTLINE_TINT, 0.0, 0.0], dtype=np.float32)
         self._particle_clock = np.zeros(4, dtype=np.float32)  # particle.vert cbuffer Particles
         self._chain: PostChain | None = None
         self._camera: Camera | None = None
@@ -119,6 +123,12 @@ class SDL3GPURenderer(Renderer):
             "particle.vert",
             "lit.frag",
             lambda vs, fs: self._describe_lit(vs, fs, instance_floats=PARTICLE_FLOATS),
+        )
+        self.pipelines.add(
+            "outline",
+            "outline.vert",
+            "outline.frag",
+            lambda vs, fs: self._describe_lit(vs, fs, cull=sdl3.SDL_GPU_CULLMODE_FRONT),
         )
         self.pipelines.add(
             "background", "fullscreen.vert", "background.frag", self._describe_background
@@ -204,6 +214,7 @@ class SDL3GPURenderer(Renderer):
         self._clip_ptrs = (self._clip_off.ctypes.data, self._clip_rect.ctypes.data)
         self._screen_uniforms_ptr = self._screen_uniforms.ctypes.data
         self._particle_clock_ptr = self._particle_clock.ctypes.data
+        self._outline_ptr = self._outline.ctypes.data
 
     # -- setup helpers ---------------------------------------------------------------------
 
@@ -224,9 +235,10 @@ class SDL3GPURenderer(Renderer):
         return sampler
 
     def _describe_lit(
-        self, vs, fs, *, instance_floats: int = INSTANCE_FLOATS
+        self, vs, fs, *, instance_floats: int = INSTANCE_FLOATS, cull: int | None = None
     ) -> sdl3.SDL_GPUGraphicsPipelineCreateInfo:
-        """Instanced voxel meshes: the lit pipeline, and (with particle records as instances)
+        """Instanced voxel meshes: the lit pipeline, the outline pipeline (front faces culled:
+        only the inside of the pushed-out hull shows) and, with particle records as instances,
         the particle pipeline."""
         buffers = (sdl3.SDL_GPUVertexBufferDescription * 2)(
             sdl3.SDL_GPUVertexBufferDescription(
@@ -252,7 +264,7 @@ class SDL3GPURenderer(Renderer):
             primitive_type=sdl3.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
             rasterizer_state=sdl3.SDL_GPURasterizerState(
                 fill_mode=sdl3.SDL_GPU_FILLMODE_FILL,
-                cull_mode=sdl3.SDL_GPU_CULLMODE_BACK,
+                cull_mode=sdl3.SDL_GPU_CULLMODE_BACK if cull is None else cull,
                 front_face=sdl3.SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
             ),
             depth_stencil_state=sdl3.SDL_GPUDepthStencilState(
@@ -383,6 +395,7 @@ class SDL3GPURenderer(Renderer):
     def begin_frame(self) -> bool:
         self._draws.clear()
         self._particle_draws.clear()
+        self._outline_draws.clear()
         self._clip_rect[:] = self._clip_off
         self._text.clear()
         self._hud_text.clear()
@@ -431,10 +444,13 @@ class SDL3GPURenderer(Renderer):
         *,
         first: int = 0,
         clip: bool = True,
+        outline: float = 0.0,
     ) -> None:
         count = min(count, stream.capacity - first)
         if count > 0:
             self._draws.append((mesh, stream, first, count, clip))
+            if outline > 0.0:
+                self._outline_draws.append((mesh, stream, first, count, outline))
 
     def draw_particles(
         self, mesh: MeshHandle, stream: InstanceStream, count: int, time: float
@@ -544,6 +560,8 @@ class SDL3GPURenderer(Renderer):
             sdl3.SDL_PushGPUFragmentUniformData(cmd, 0, self._sky_ptr, self._sky.nbytes)
             sdl3.SDL_DrawGPUPrimitives(scene, 3, 1, 0, 0)
             stats.draw_calls += 1
+        if self._outline_draws:
+            self._draw_outline_queue(cmd, scene)
         if self._draws:
             sdl3.SDL_BindGPUGraphicsPipeline(scene, self.pipelines.get("lit_instanced"))
             sdl3.SDL_PushGPUVertexUniformData(
@@ -555,15 +573,7 @@ class SDL3GPURenderer(Renderer):
                 if clip != clip_state:  # the clip block changes rarely: push it only then
                     sdl3.SDL_PushGPUFragmentUniformData(cmd, 1, self._clip_ptrs[clip], 16)
                     clip_state = clip
-                vb, ib, index_count = self._meshes[mesh.id]
-                self._mesh_bindings[0].buffer = vb
-                self._mesh_bindings[1].buffer = self._streams[stream.id].buffer
-                self._mesh_bindings[1].offset = first * INSTANCE_FLOATS * 4
-                self._index_binding.buffer = ib
-                sdl3.SDL_BindGPUVertexBuffers(scene, 0, self._mesh_bindings, 2)
-                sdl3.SDL_BindGPUIndexBuffer(
-                    scene, self._refs["_index_binding"], sdl3.SDL_GPU_INDEXELEMENTSIZE_16BIT
-                )
+                index_count = self._bind_instances(scene, mesh, stream, first)
                 sdl3.SDL_DrawGPUIndexedPrimitives(scene, index_count, count, 0, 0, 0)
                 stats.draw_calls += 1
                 stats.instances += count
@@ -602,6 +612,35 @@ class SDL3GPURenderer(Renderer):
             self._finish_capture(cmd, capture, out_w, out_h)
         else:
             check(sdl3.SDL_SubmitGPUCommandBuffer(cmd), "SDL_SubmitGPUCommandBuffer")
+
+    def _bind_instances(self, scene, mesh: MeshHandle, stream: InstanceStream, first: int) -> int:
+        """Bind a mesh and an instance stream from row ``first``; returns the index count."""
+        vb, ib, index_count = self._meshes[mesh.id]
+        self._mesh_bindings[0].buffer = vb
+        self._mesh_bindings[1].buffer = self._streams[stream.id].buffer
+        self._mesh_bindings[1].offset = first * INSTANCE_FLOATS * 4
+        self._index_binding.buffer = ib
+        sdl3.SDL_BindGPUVertexBuffers(scene, 0, self._mesh_bindings, 2)
+        sdl3.SDL_BindGPUIndexBuffer(
+            scene, self._refs["_index_binding"], sdl3.SDL_GPU_INDEXELEMENTSIZE_16BIT
+        )
+        return index_count
+
+    def _draw_outline_queue(self, cmd, scene) -> None:
+        """Outline hulls, before the meshes they surround (depth-tested: each mesh then covers
+        its own hull, and only the rim around it is left)."""
+        sdl3.SDL_BindGPUGraphicsPipeline(scene, self.pipelines.get("outline"))
+        sdl3.SDL_PushGPUVertexUniformData(
+            cmd, 0, self._frame_uniforms_ptr, self._frame_uniforms.nbytes
+        )
+        params, width = self._outline, None
+        for mesh, stream, first, count, outline in self._outline_draws:
+            if outline != width:
+                params[0] = width = outline
+                sdl3.SDL_PushGPUVertexUniformData(cmd, 1, self._outline_ptr, params.nbytes)
+            index_count = self._bind_instances(scene, mesh, stream, first)
+            sdl3.SDL_DrawGPUIndexedPrimitives(scene, index_count, count, 0, 0, 0)
+            self.stats.draw_calls += 1
 
     def _draw_particle_queue(self, cmd, scene) -> None:
         """Particle draws, after the opaque meshes in the scene pass: cubes, depth-tested, lit

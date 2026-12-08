@@ -2,37 +2,37 @@
   "version": 1,
   "meshes": {
     "grunt": {
-      "hash": "000cc2c6484b69baf66635da564e495b68a3c3269f8e3be7922347197741ad83",
+      "hash": "6655e6ff4ab128db8273aec73a8b07c68f387c7fbb1e4715953efd6325b64adb",
       "outputs": [
         "build/meshes/grunt.npz"
       ]
     },
     "needle": {
-      "hash": "f36df5a98104921c47b6d026e60c32da6f563a87c31d9860a5d3e0a21d671dbb",
+      "hash": "492dc0d0fd8d3bb0914c1329b250cbc9f1d0d56cdd5b3b7d99de08c6e8cbce37",
       "outputs": [
         "build/meshes/needle.npz"
       ]
     },
     "orb": {
-      "hash": "bd05784d88a9a4ffc33e708af13b08937e45f77d17932537611a76b3e3c1a49a",
+      "hash": "d92bcfd866d2e9bef30528dd22fc404026b8dc1fb00c9ef5ef39d256c4ae75d4",
       "outputs": [
         "build/meshes/orb.npz"
       ]
     },
     "player": {
-      "hash": "981bb49ff9b4df826a6c8209413fcd628fe57a1d1c9814a69429ebb164ffe190",
+      "hash": "ceaf8002ae374186ac63ce6c97db020c7f8167884c6d84673ec611026d09d4b2",
       "outputs": [
         "build/meshes/player.npz"
       ]
     },
     "shot": {
-      "hash": "786c5d4a39c581446f9f96ea8570468395fb4ed6d0d7a9927304765d1a0ad5d7",
+      "hash": "f90ade2238c5bcc9ab953dc9cb340be5ce3a30edb1956ccbd14b8d262ba961aa",
       "outputs": [
         "build/meshes/shot.npz"
       ]
     },
     "turret": {
-      "hash": "35485b27d06b1c690e7254114eee65668ae387c153c0f15b2d8faac50b435313",
+      "hash": "f128c7ae7e989104d89322d7cfd7b0d5043927a7b921a20cb94fae872d2d8739",
       "outputs": [
         "build/meshes/turret.npz"
       ]
@@ -128,7 +128,7 @@
       ]
     },
     "lit.frag": {
-      "hash": "e555096850752e40adc1e950decc2dc91c4fa21ffef5257984a69b243e8568c8",
+      "hash": "4594f72ec4ebfbd44bcec702439c9b8299fab0ee958b4ddaa7ba9f3df87d00cc",
       "outputs": [
         "build/shaders/lit.frag.spv",
         "build/shaders/lit.frag.msl",
@@ -149,6 +149,22 @@
         "build/shaders/nebula.frag.spv",
         "build/shaders/nebula.frag.msl",
         "build/shaders/nebula.frag.json"
+      ]
+    },
+    "outline.frag": {
+      "hash": "d5bc6fd7d282272af435b2823300492ee51d095632aeac686303f77b9c7739bb",
+      "outputs": [
+        "build/shaders/outline.frag.spv",
+        "build/shaders/outline.frag.msl",
+        "build/shaders/outline.frag.json"
+      ]
+    },
+    "outline.vert": {
+      "hash": "e0bdbdce204b2029a6f204f81450d718fded347c3a571f8cd25a5ac294ad0882",
+      "outputs": [
+        "build/shaders/outline.vert.spv",
+        "build/shaders/outline.vert.msl",
+        "build/shaders/outline.vert.json"
       ]
     },
     "particle.vert": {

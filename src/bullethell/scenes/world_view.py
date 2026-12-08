@@ -42,11 +42,16 @@ CAMERA_BOTTOM, CAMERA_SIDE = 0.05, 0.05
 HUD_STRIP = 16
 #: Player rows: ship, hitbox core, two engine flames.
 SHIP, CORE, FLAMES = 0, 1, 2
-CORE_COLOR = (1.0, 0.08, 0.22)  # hot red: stands out on the pale hull and from every bullet
+#: Hot red, stands out on the pale hull and from every bullet. Bright through its colour (HDR),
+#: not its emission, which stays under the white-hot threshold (lit.frag) so it stays red.
+CORE_COLOR = (2.4, 0.19, 0.53)
 #: Engine exhausts in ship space (world units): back face of the two engine pods.
 ENGINES = np.array([[-0.6, -2.55, -0.15], [0.6, -2.55, -0.15]])
 FLAME_VOXELS = 9  # length of the flame mesh ("shot"), voxels
 TRAIL_EXPOSURE = 1.0 / 30.0  # seconds of motion a star's trail shows
+#: Dark rim (world units) around enemies, so they read against any sky. Bullets need none: their
+#: white-hot cores (lit.frag) already outshine every backdrop.
+ENEMY_OUTLINE = 0.4
 
 
 def frame_rails(half_width: float, half_height: float, size: float = RAIL_VOXEL) -> np.ndarray:
@@ -224,7 +229,9 @@ class WorldView:
                 enemy.write_instance(entry[0][n], alpha)
                 counts[enemy.mesh] = n + 1
         for name, n in counts.items():
-            renderer.draw_instances(self.meshes.get(name), self.enemy_rows[name][1], n)
+            renderer.draw_instances(
+                self.meshes.get(name), self.enemy_rows[name][1], n, outline=ENEMY_OUTLINE
+            )
 
     def _draw_player(
         self, renderer: Renderer, pose: tuple[float, ...], flicker: float, alpha: float
@@ -253,7 +260,7 @@ class WorldView:
 
         focused = player.focused
         rows[CORE, X], rows[CORE, Y], rows[CORE, YAW] = x, y + player.HITBOX_Y, t * 2.0
-        rows[CORE, EMISSION] = (2.6 if focused else 1.3) + 0.3 * math.sin(t * 9.0)
+        rows[CORE, EMISSION] = (0.4 if focused else 0.0) + 0.1 * math.sin(t * 9.0)
 
         meshes, stream = self.meshes, self.player_stream
         renderer.draw_instances(meshes.get("player"), stream, 1)

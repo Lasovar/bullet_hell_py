@@ -1,0 +1,9 @@
+{
+  "stage": "vert",
+  "entry_spv": "main",
+  "entry_msl": "main0",
+  "num_samplers": 0,
+  "num_storage_textures": 0,
+  "num_storage_buffers": 0,
+  "num_uniform_buffers": 2
+}

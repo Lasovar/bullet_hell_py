@@ -60,10 +60,11 @@ class Burst:
 
 
 # Sparks are thin (under a CRT line) but long while fast, and glow, so they read as streaks.
-#: Shots striking an enemy: sprayed back down, the shot's colour.
+#: Shots striking an enemy: sprayed back down, the shot's colour; dim (below the white-hot
+#: threshold), so the player's own fire stays out of the way.
 HIT_SPARKS = Burst(
-    count=3, speed=(14.0, 30.0), spread=1.1, life=(8, 16), size=0.16,
-    color=(0.6, 0.95, 1.0), stretch=0.05,
+    count=2, speed=(14.0, 30.0), spread=1.1, life=(8, 14), size=0.14,
+    color=(0.35, 0.6, 0.95), emission=1.1, stretch=0.05,
 )  # fmt: skip
 #: A bullet grazing the player's hitbox: a faint glint.
 GRAZE_GLINTS = Burst(

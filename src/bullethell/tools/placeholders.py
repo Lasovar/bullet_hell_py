@@ -28,9 +28,9 @@ PALETTE[ENEMY_DARK] = (82, 16, 58, 255)
 PALETTE[ENEMY_EYE] = (255, 226, 50, 255)
 PALETTE[ORB] = (255, 255, 255, 255)
 PALETTE[ORB_BAND] = (150, 150, 175, 255)
-PALETTE[ENEMY_ARMOR] = (255, 130, 196, 255)
-PALETTE[TURRET] = (124, 70, 230, 255)
-PALETTE[TURRET_DARK] = (38, 24, 84, 255)
+PALETTE[ENEMY_ARMOR] = (255, 214, 232, 255)  # pale top plates: catch the light
+PALETTE[TURRET] = (196, 184, 160, 255)  # ivory armour: lighter than any sky
+PALETTE[TURRET_DARK] = (52, 40, 70, 255)
 PALETTE[TURRET_CORE] = (255, 70, 40, 255)
 PALETTE[SHOT] = (255, 255, 255, 255)
 
@@ -45,7 +45,7 @@ MATERIALS = {
     ENEMY_EYE: _emit(1.0, 1),
     ORB: _emit(0.8),
     TURRET_CORE: _emit(1.0, 1),
-    SHOT: _emit(1.0, 1),
+    SHOT: _emit(0.5, 1),  # player shots stay dim (the flames add their own glow)
 }
 
 
@@ -135,8 +135,11 @@ def shot() -> np.ndarray:
 
 
 def needle() -> np.ndarray:
-    """Needle bullet, 3 x 7 x 3: bright core, darker rim (tinted per bullet)."""
-    return _bolt(7, slice(1, 6), ORB, ORB_BAND)
+    """Needle bullet, 3 x 7 x 3: a glowing core showing along its top (white-hot from above),
+    darker sides (tinted per bullet)."""
+    g = _bolt(7, slice(1, 6), ORB, ORB_BAND)
+    g[1, 1:6, 2] = ORB
+    return g
 
 
 MODELS = {

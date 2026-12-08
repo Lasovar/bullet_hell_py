@@ -72,8 +72,8 @@ class Lighting:
     sun_color: tuple[float, float, float] = (1.0, 0.94, 0.86)
     sky: tuple[float, float, float] = (0.16, 0.18, 0.32)  # ambient from above
     ground: tuple[float, float, float] = (0.05, 0.02, 0.07)  # ambient from below
-    rim_color: tuple[float, float, float] = (0.35, 0.45, 1.0)  # silhouettes against space
-    rim_strength: float = 0.5
+    rim_color: tuple[float, float, float] = (0.55, 0.65, 1.0)  # silhouettes against space
+    rim_strength: float = 0.9
     #: Rows ``[x, y, z, radius, r, g, b, intensity]``; the first ``point_count`` are used.
     point_lights: np.ndarray = field(
         default_factory=lambda: np.zeros((MAX_POINT_LIGHTS, POINT_LIGHT_FLOATS), np.float32)
@@ -157,9 +157,11 @@ class Renderer(ABC):
         *,
         first: int = 0,
         clip: bool = True,
+        outline: float = 0.0,
     ) -> None:
         """Draw rows ``first .. first + count`` of ``stream`` as instances of ``mesh``; ``clip``
-        applies the clip rect, if one is set."""
+        applies the clip rect, if one is set. ``outline`` > 0 also draws a dark rim that wide
+        (world units) around each instance's silhouette, so it reads against any backdrop."""
 
     @abstractmethod
     def draw_particles(

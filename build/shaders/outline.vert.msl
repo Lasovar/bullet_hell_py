@@ -1,0 +1,43 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_Frame
+{
+    float4x4 view_proj;
+};
+
+struct type_Outline
+{
+    float4 outline;
+};
+
+struct main0_out
+{
+    float3 out_var_TEXCOORD0 [[user(locn0)]];
+    float4 gl_Position [[position]];
+};
+
+struct main0_in
+{
+    float3 in_var_TEXCOORD0 [[attribute(0)]];
+    float4 in_var_TEXCOORD4 [[attribute(4)]];
+    float4 in_var_TEXCOORD5 [[attribute(5)]];
+    float4 in_var_TEXCOORD6 [[attribute(6)]];
+};
+
+vertex main0_out main0(main0_in in [[stage_in]], constant type_Frame& Frame [[buffer(0)]], constant type_Outline& Outline [[buffer(1)]])
+{
+    main0_out out = {};
+    float _43 = cos(in.in_var_TEXCOORD5.x);
+    float _44 = sin(in.in_var_TEXCOORD5.x);
+    float _46 = cos(in.in_var_TEXCOORD5.y);
+    float _47 = sin(in.in_var_TEXCOORD5.y);
+    float _49 = cos(in.in_var_TEXCOORD5.z);
+    float _50 = sin(in.in_var_TEXCOORD5.z);
+    out.gl_Position = float4((((in.in_var_TEXCOORD0 * in.in_var_TEXCOORD4.w) + ((in.in_var_TEXCOORD0 / float3(precise::max(length(in.in_var_TEXCOORD0), 9.9999997473787516355514526367188e-05))) * Outline.outline.x)) * ((float3x3(float3(_49, 0.0, _50), float3(0.0, 1.0, 0.0), float3(-_50, 0.0, _49)) * float3x3(float3(1.0, 0.0, 0.0), float3(0.0, _46, -_47), float3(0.0, _47, _46))) * float3x3(float3(_43, -_44, 0.0), float3(_44, _43, 0.0), float3(0.0, 0.0, 1.0)))) + in.in_var_TEXCOORD4.xyz, 1.0) * Frame.view_proj;
+    out.out_var_TEXCOORD0 = in.in_var_TEXCOORD6.xyz * Outline.outline.y;
+    return out;
+}
+
