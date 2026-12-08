@@ -139,6 +139,7 @@ classDiagram
     tilt_deg : float
     fit(half_width: float, half_height: float, aspect: float) None
     project(points: np.ndarray, aspect: float) np.ndarray
+    unproject(ndc: np.ndarray, aspect: float, z: float) np.ndarray
     view_proj(aspect: float) np.ndarray
   }
   style Camera fill:#AAAA00
@@ -462,6 +463,7 @@ classDiagram
     GLIDE : float
     GRAZE : float
     HITBOX : float
+    HITBOX_Y : float
     INVULNERABLE : int
     LEAN : float
     LIVES : int
@@ -474,6 +476,7 @@ classDiagram
     field
     firing : bool
     focused : bool
+    hit_y : float
     immortal : bool
     invulnerable : int
     lean : float
@@ -505,11 +508,13 @@ classDiagram
   style PlayerShip fill:#EEDD88
   class Playfield {
     despawn_bounds : tuple[float, float, float, float]
+    entry_y : float
     half_height : float
     half_width : float
     margin : float
     rect : tuple[float, float, float, float]
-    contains(x: float, y: float) bool
+    view : tuple[float, float, float, float]
+    in_view(x: float, y: float) bool
   }
   style Playfield fill:#BBCC33
   class Point {
