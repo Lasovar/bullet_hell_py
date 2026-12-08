@@ -117,6 +117,9 @@ class BulletStyle:
     color: tuple[float, float, float] = (1.0, 1.0, 1.0)  # tint (linear, may exceed 1)
     emission: float = 0.4
     spin: float = 0.0  # tumble rate (rad/s) about the model's x axis; shows on round bullets
+    #: Long bullets collide as a capsule: the hitbox circle swept this far either way along the
+    #: heading. 0 for round bullets.
+    half_length: float = 0.0
     z: float = 0.0  # height above the gameplay plane, so bullets draw over ships
     damage: float = 1.0
 
@@ -126,7 +129,8 @@ class BulletPool(Pool):
 
     Per slot: position and heading rows ``state`` = (x, y, angle) plus last tick's ``prev`` for
     render interpolation; ``speed``, ``accel`` (units/s, units/s²; speed never goes below 0) and
-    ``ang_vel`` (rad/s); ``radius`` (hitbox); ``age`` and ``lifetime`` in ticks; ``damage``;
+    ``ang_vel`` (rad/s); ``radius`` and ``half_length`` (hitbox: a circle, or a capsule along the
+    heading); ``age`` and ``lifetime`` in ticks; ``damage``;
     ``mesh`` (index into ``meshes``); ``kind``; ``grazed``.
 
     Scheduled change: on the tick a bullet's ``age`` reaches ``change_at`` its speed, accel and
@@ -146,6 +150,7 @@ class BulletPool(Pool):
         super().__init__(capacity)
         self.bounds = bounds  # (xmin, ymin, xmax, ymax): bullets leaving it are removed
         self.target = (0.0, 0.0)  # what ``aim`` turns towards (set by the world every tick)
+        self.spawned = 0  # running total (stats, tests)
 
         self.state = np.zeros((3, capacity), dtype=F32)
         self.prev = np.zeros((3, capacity), dtype=F32)
@@ -154,6 +159,7 @@ class BulletPool(Pool):
         self.accel = np.zeros(capacity, dtype=F32)
         self.ang_vel = np.zeros(capacity, dtype=F32)
         self.radius = np.zeros(capacity, dtype=F32)
+        self.half_length = np.zeros(capacity, dtype=F32)
         self.damage = np.zeros(capacity, dtype=F32)
         self.age = np.zeros(capacity, dtype=np.int32)
         self.lifetime = np.full(capacity, FOREVER, dtype=np.int32)
@@ -237,6 +243,7 @@ class BulletPool(Pool):
         self.accel[slots] = fit(accel)
         self.ang_vel[slots] = fit(ang_vel)
         self.radius[slots] = style.radius
+        self.half_length[slots] = style.half_length
         self.damage[slots] = style.damage
         self.age[slots] = 0
         self.lifetime[slots] = FOREVER if lifetime is None else lifetime
@@ -255,6 +262,7 @@ class BulletPool(Pool):
         look[slots, R : B + 1] = style.color
         look[slots, EMISSION] = style.emission
         self._gathered = False
+        self.spawned += k
         return k
 
     def kill(self, slots: np.ndarray) -> None:

@@ -48,3 +48,37 @@ def pairwise_overlap(
     np.add(ar[:, None], br[None, :], out=tmp)
     tmp *= tmp
     return np.less(d2, tmp, out=out)
+
+
+def capsule_distance_sq(
+    x: np.ndarray,
+    y: np.ndarray,
+    angle: np.ndarray,
+    half_length: np.ndarray,
+    px: float,
+    py: float,
+    out: np.ndarray,
+    scratch: np.ndarray,
+) -> np.ndarray:
+    """``out`` = squared distance from (px, py) to each segment centred on (x, y), pointing along
+    ``angle``, reaching ``half_length`` either way (0 gives the plain centre distance). With
+    ``within`` this tests capsules (long bullets) and circles alike. ``scratch`` is ``(5, N)``."""
+    dx, dy, c, s, t = scratch
+    np.cos(angle, out=c)
+    np.sin(angle, out=s)
+    np.subtract(px, x, out=dx)
+    np.subtract(py, y, out=dy)
+    np.multiply(dx, c, out=t)  # position along the segment of the closest point
+    np.multiply(dy, s, out=out)
+    t += out
+    np.negative(half_length, out=out)
+    np.maximum(t, out, out=t)
+    np.minimum(t, half_length, out=t)
+    c *= t  # dx, dy -= t * (c, s): offset from the closest point
+    dx -= c
+    s *= t
+    dy -= s
+    np.multiply(dx, dx, out=out)
+    dy *= dy
+    out += dy
+    return out

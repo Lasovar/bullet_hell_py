@@ -63,6 +63,7 @@ class World:
         self._d2, self._tmp = np.empty(n, np.float32), np.empty(n, np.float32)
         self._hit, self._graze = np.empty(n, bool), np.empty(n, bool)
         self._fresh = np.empty(n, bool)
+        self._capsule = np.empty((5, n), np.float32)
         self._shot_xyr = np.empty((3, s), np.float32)
         # Flat, so a (k, m) view of the first k*m elements is contiguous (reductions over a
         # strided view would copy it first).
@@ -139,8 +140,15 @@ class World:
         hit = False
         n = pool.high
         if n:
-            d2 = collision.distance_sq(
-                pool.x[:n], pool.y[:n], player.x, player.y, self._d2[:n], self._tmp[:n]
+            d2 = collision.capsule_distance_sq(
+                pool.x[:n],
+                pool.y[:n],
+                pool.angle[:n],
+                pool.half_length[:n],
+                player.x,
+                player.y,
+                self._d2[:n],
+                self._capsule[:, :n],
             )
             if not (player.invulnerable or player.immortal):
                 touching = collision.within(

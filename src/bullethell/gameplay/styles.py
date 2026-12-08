@@ -1,24 +1,33 @@
 """Bullet looks and hitboxes. Enemy bullets are bright, saturated and drawn above the ships
-(``BULLET_Z``) so they stay readable over everything; hitboxes are smaller than the visuals."""
+(``BULLET_Z``) so they stay readable over everything. Hitboxes match what you see: round bullets
+are circles of about their visible radius, needles are capsules along their length."""
 
 from __future__ import annotations
 
 from bullethell.gameplay.pools import BulletStyle
 
-BULLET_Z = 1.0  # enemy bullets float above the ships (and level with the player's hitbox dot)
+BULLET_Z = 1.0  # enemy bullets float above the ships (level with the player's hitbox core)
 SHOT_Z = 0.3
 
 
 def orb(color: tuple[float, float, float]) -> BulletStyle:
-    """Round bullet (5-voxel ball, about 0.85 units across), tumbling so its band shows."""
+    """Round bullet (5-voxel ball, 1 unit across), tumbling so its band shows."""
     return BulletStyle(
-        "orb", radius=0.3, scale=0.17, color=color, emission=0.5, spin=5.0, z=BULLET_Z
+        "orb", radius=0.45, scale=0.2, color=color, emission=0.5, spin=5.0, z=BULLET_Z
     )
 
 
 def needle(color: tuple[float, float, float]) -> BulletStyle:
-    """Long thin bullet (about 1 unit), pointing where it flies."""
-    return BulletStyle("needle", radius=0.2, scale=0.15, color=color, emission=0.6, z=BULLET_Z)
+    """Long thin bullet (1.2 x 0.5 units), pointing where it flies; a capsule hitbox."""
+    return BulletStyle(
+        "needle",
+        radius=0.24,
+        half_length=0.36,
+        scale=0.17,
+        color=color,
+        emission=0.6,
+        z=BULLET_Z,
+    )
 
 
 PINK_ORB = orb((1.0, 0.16, 0.45))
@@ -30,5 +39,5 @@ CYAN_NEEDLE = needle((0.15, 0.85, 1.0))
 PINK_NEEDLE = needle((1.0, 0.2, 0.55))
 
 PLAYER_SHOT = BulletStyle(
-    "shot", radius=0.6, scale=0.18, color=(0.45, 0.9, 1.0), emission=0.6, z=SHOT_Z, damage=1.0
+    "shot", radius=0.6, scale=0.2, color=(0.45, 0.9, 1.0), emission=0.6, z=SHOT_Z, damage=1.0
 )
