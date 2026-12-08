@@ -19,7 +19,7 @@ class Grunt(Enemy):
 
     mesh = "grunt"
     max_hp = 10.0
-    radius = 1.5
+    radius = 1.6
     points = 100
     BANK = 18.0  # roll per radian of heading change per tick
     MAX_BANK = 0.8
@@ -30,7 +30,7 @@ class Grunt(Enemy):
         via: Vec,
         end: Vec,
         *,
-        duration: int = 240,
+        duration: int = 150,
         fire_at: tuple[int, ...] = (60,),
         pattern: Pattern | None = None,
     ) -> None:

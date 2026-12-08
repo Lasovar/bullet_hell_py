@@ -14,15 +14,14 @@ if TYPE_CHECKING:
 
 
 class Turret(Enemy):
-    """Gun platform: glides in from above to ``(x, hold_y)`` over ``enter`` ticks, holds for
-    ``hold`` ticks (``None``: until destroyed) firing its patterns in turn with ``rest`` ticks
-    between them, then withdraws upwards."""
+    """Gun platform: glides in from ``start_y`` (above the field) to ``(x, hold_y)`` over
+    ``enter`` ticks, holds for ``hold`` ticks (``None``: until destroyed) firing its patterns in
+    turn with ``rest`` ticks between them, then withdraws back above ``start_y``."""
 
     mesh = "turret"
-    max_hp = 150.0
-    radius = 2.2
+    max_hp = 120.0
+    radius = 2.4
     points = 1000
-    START_Y = 31.0  # just above the field
 
     def __init__(
         self,
@@ -30,13 +29,15 @@ class Turret(Enemy):
         hold_y: float,
         patterns: Sequence[Pattern],
         *,
-        enter: int = 90,
-        hold: int | None = 600,
-        rest: int = 40,
+        start_y: float = 27.0,
+        enter: int = 50,
+        hold: int | None = 480,
+        rest: int = 30,
         spin: float = 0.5,
         hp: float | None = None,
     ) -> None:
-        super().__init__(x, self.START_Y)
+        super().__init__(x, start_y)
+        self.start_y = start_y
         if hp is not None:
             self.hp = hp
         self.hold_y = hold_y
@@ -57,7 +58,7 @@ class Turret(Enemy):
         age, enter = self.age, self.enter
         if age <= enter:
             k = 1.0 - (1.0 - age / enter) ** 3  # ease out
-            self.y = self.START_Y + (self.hold_y - self.START_Y) * k
+            self.y = self.start_y + (self.hold_y - self.start_y) * k
             if age == enter and self.patterns:
                 self._fire_task = world.run(self._fire(world.emitter(self)), owner=self)
         elif self.hold is None or age <= enter + self.hold:
@@ -66,7 +67,7 @@ class Turret(Enemy):
             if self._fire_task is not None:
                 self._fire_task.cancel()
                 self._fire_task = None
-            self._climb += 18.0 * TICK_DT  # accelerate away
+            self._climb += 40.0 * TICK_DT  # accelerate away
             self.y += self._climb * TICK_DT
-            if self.y > self.START_Y:
+            if self.y > self.start_y:
                 self.escaped = True

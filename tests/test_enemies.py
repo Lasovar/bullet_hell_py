@@ -54,10 +54,10 @@ def test_turret_enters_holds_firing_then_withdraws() -> None:
         world.step(IDLE)
     assert world.bullets.count == 0 and turret.y > 12.0
     world.step(IDLE)
-    assert turret.y == pytest.approx(12.0) and world.bullets.count == 8
+    assert turret.y == pytest.approx(12.0) and world.bullets.spawned == 8
     for _ in range(60):
         world.step(IDLE)
-    assert world.bullets.count == 32  # fired at 30, 50, 70, 90 (pattern, then 20 ticks rest)
+    assert world.bullets.spawned == 32  # fired at 30, 50, 70, 90 (pattern, then 20 ticks rest)
     world.step(IDLE)
     assert turret.y > 12.0 and not any(t.owner is turret for t in world.scheduler.tasks)
     for _ in range(400):

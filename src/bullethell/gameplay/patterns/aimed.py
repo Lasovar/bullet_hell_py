@@ -12,13 +12,13 @@ from bullethell.gameplay.styles import GOLD_NEEDLE
 class AimedBurst(Pattern):
     """Fans aimed at the player; each fan flies at ``rows`` speeds, as stacked chevrons."""
 
-    count: int = 5
-    spread: float = 0.7  # radians across the fan
-    speed: float = 12.0
-    rows: int = 3
-    row_speed: float = 2.5  # extra speed per row
-    bursts: int = 3
-    interval: int = 30
+    count: int = 3
+    spread: float = 0.5  # radians across the fan
+    speed: float = 22.0
+    rows: int = 2
+    row_speed: float = 5.0  # extra speed per row
+    bursts: int = 2
+    interval: int = 24
     style: BulletStyle = GOLD_NEEDLE
 
     def run(self, e: Emitter) -> Script:

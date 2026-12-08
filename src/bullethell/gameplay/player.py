@@ -24,12 +24,15 @@ FOCUS_ANGLE = np.full(4, UP, dtype=np.float32)
 
 
 class Player:
-    SPEED, FOCUS_SPEED = 30.0, 12.0  # world units per second
-    BANK = 0.55  # roll at full sideways speed
-    BODY = 1.6  # keeps the visible ship inside the field
-    HITBOX = 0.22  # the only part that can be hit (classic: much smaller than the ship)
-    GRAZE = 1.6  # bullets passing this close score a graze
-    SHOT_SPEED = 75.0
+    SPEED, FOCUS_SPEED = 34.0, 14.0  # world units per second
+    #: Pose that shows where the ship is going: bank (roll) and nose lean (yaw) for sideways,
+    #: nose down flying forward / up flying back (pitch). Eased so it reads as momentum.
+    BANK, LEAN, PITCH = 0.6, 0.16, 0.3
+    EASE = 0.22  # fraction of the way to the target pose per tick
+    BODY = 1.8  # keeps the visible ship inside the field
+    HITBOX = 0.75  # the fuselage; shown by the glowing core drawn on the ship
+    GRAZE = 2.1  # bullets passing this close score a graze
+    SHOT_SPEED = 90.0
     FIRE_EVERY = 4  # ticks between volleys
     LIVES = 3
     INVULNERABLE = 150  # ticks after a hit
@@ -37,10 +40,11 @@ class Player:
 
     def __init__(self, field: Playfield) -> None:
         self.field = field
-        self.spawn_point = (0.0, -field.half_height * 0.72)
+        self.spawn_point = (0.0, -field.half_height * 0.7)
         self.x, self.y = self.spawn_point
-        self.roll = 0.0
-        self.prev = (self.x, self.y, self.roll)
+        self.roll = self.pitch = self.lean = 0.0
+        self.thrust = 0.5  # 0 braking (flying back), 0.5 cruising, 1 full ahead: engine flames
+        self.prev = self._state()
         self.lives = self.LIVES  # ships left, including this one; 0 = game over
         self.invulnerable = 0  # ticks left
         self.focused = False
@@ -49,12 +53,15 @@ class Player:
         self.immortal = False  # benchmark runs: never hit
         self._cooldown = 0
 
+    def _state(self) -> tuple[float, ...]:
+        return (self.x, self.y, self.roll, self.pitch, self.lean, self.thrust)
+
     @property
     def alive(self) -> bool:
         return self.lives > 0
 
     def update(self, input: InputState, world: World) -> None:  # noqa: A002
-        self.prev = (self.x, self.y, self.roll)
+        self.prev = self._state()
         if not self.alive:
             return
         if self.invulnerable:
@@ -66,7 +73,11 @@ class Player:
         by = self.field.half_height - self.BODY
         self.x = min(max(self.x + dx * speed, -bx), bx)
         self.y = min(max(self.y + dy * speed, -by), by)
-        self.roll += (dx * self.BANK - self.roll) * 0.2  # ease into and out of the bank
+        ease = self.EASE
+        self.roll += (dx * self.BANK - self.roll) * ease
+        self.lean += (-dx * self.LEAN - self.lean) * ease  # nose turns into the sideways motion
+        self.pitch += (-dy * self.PITCH - self.pitch) * ease
+        self.thrust += (0.5 + 0.5 * dy - self.thrust) * ease
 
         self.firing = self.autofire or input.is_held(Action.SHOOT)
         if self._cooldown:
@@ -83,8 +94,9 @@ class Player:
         self.lives -= 1
         if self.alive:
             self.x, self.y = self.spawn_point
-            self.roll = 0.0
-            self.prev = (self.x, self.y, self.roll)
+            self.roll = self.pitch = self.lean = 0.0
+            self.thrust = 0.5
+            self.prev = self._state()
             self.invulnerable = self.INVULNERABLE
         return True
 
@@ -92,10 +104,6 @@ class Player:
         """Blinks while invulnerable."""
         return self.alive and (not self.invulnerable or (tick // 4) % 2 == 0)
 
-    def pose(self, alpha: float) -> tuple[float, float, float]:
-        px, py, proll = self.prev
-        return (
-            px + (self.x - px) * alpha,
-            py + (self.y - py) * alpha,
-            proll + (self.roll - proll) * alpha,
-        )
+    def pose(self, alpha: float) -> tuple[float, ...]:
+        """(x, y, roll, pitch, lean, thrust) interpolated between the last two ticks."""
+        return tuple(p + (c - p) * alpha for p, c in zip(self.prev, self._state(), strict=True))

@@ -15,14 +15,14 @@ class Converge(Pattern):
     """A ring bursts out and brakes to a stop, hangs for a moment, then every bullet turns on
     the player and accelerates (the pool's scheduled change with ``aim``)."""
 
-    count: int = 18
-    speed: float = 14.0
-    brake: int = 36  # ticks to come to a stop
-    hold: int = 24  # ticks stopped
-    dash: float = 5.0  # speed when it turns on the player
-    dash_accel: float = 16.0
+    count: int = 14
+    speed: float = 24.0
+    brake: int = 24  # ticks to come to a stop
+    hold: int = 16  # ticks stopped
+    dash: float = 12.0  # speed when it turns on the player
+    dash_accel: float = 30.0
     bursts: int = 2
-    interval: int = 50
+    interval: int = 40
     style: BulletStyle = VIOLET_ORB
 
     def run(self, e: Emitter) -> Script:

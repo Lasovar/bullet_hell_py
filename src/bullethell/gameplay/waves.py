@@ -1,11 +1,12 @@
 """Stage scripts: coroutines (run by the world's scheduler) that spawn enemies over time.
 
-Coordinates are in the default 40 x 52 playfield (x in -20..20, y in -26..26); enemies enter
-from just above the top edge (y = 29).
+Positions are fractions of the playfield (``hw``, ``hh`` = half width/height), so the scripts
+follow the field's size; enemies enter from just above the top edge.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from bullethell.gameplay.emitters import Script, until, wait
@@ -16,22 +17,24 @@ from bullethell.gameplay.styles import CYAN_ORB, GOLD_ORB, PINK_NEEDLE, PINK_ORB
 if TYPE_CHECKING:
     from bullethell.gameplay.world import Stage, World
 
-TOP = 29.0
+
+def _top(w: World) -> float:
+    return w.field.half_height + 4.0
 
 
 def _swoop(
-    w: World, count: int, side: float, *, gap: int = 24, fire_at: tuple[int, ...] = (70,)
+    w: World, count: int, side: float, *, gap: int = 16, fire_at: tuple[int, ...] = (45,)
 ) -> Script:
     """``count`` grunts dive in from the top on one side (``side`` -1 left, +1 right), sweep
-    across the lower field and leave on the other side, each firing an aimed burst."""
-    burst = AimedBurst(count=3, spread=0.45, speed=11.0, rows=2, row_speed=3.0, bursts=1)
+    across the lower field and leave over the other side, each firing an aimed burst."""
+    hw, hh = w.field.half_width, w.field.half_height
+    burst = AimedBurst(bursts=1)
     for i in range(count):
         w.spawn(
             Grunt(
-                (side * (14.0 - i * 0.6), TOP),
-                (side * 6.0, -14.0),
-                (-side * 25.0, 14.0),
-                duration=230,
+                (side * (0.55 * hw - i * 1.2), _top(w)),
+                (side * 0.1 * hw, -0.75 * hh),
+                (-side * (hw + 6.0), 0.55 * hh),
                 fire_at=fire_at,
                 pattern=burst,
             )
@@ -39,45 +42,42 @@ def _swoop(
         yield wait(gap)
 
 
-def _no_enemies(w: World):
+def _no_enemies(w: World) -> Callable[[], bool]:
     return lambda: len(w.enemies) == 0
 
 
 def stage_one(w: World) -> Script:
     """The M3 test stage: swooping grunt waves, a turret pair, then a mixed finale. Loops, with
     a banner between loops."""
+    hw, hh = w.field.half_width, w.field.half_height
     while True:
         w.show_banner(f"STAGE 1-{w.loop + 1}", 120)
-        yield wait(90)
-        yield from _swoop(w, 6, -1.0)
         yield wait(60)
-        yield from _swoop(w, 6, 1.0)
+        yield from _swoop(w, 5, -1.0)
+        yield wait(30)
+        yield from _swoop(w, 5, 1.0)
         yield until(_no_enemies(w))
 
-        spiral = Spiral(arms=3, speed=8.0, turn=0.22, interval=5, volleys=72, counter=PINK_NEEDLE)
-        rings = Ring(count=28, speed=7.5, bursts=4, interval=24, style=GOLD_ORB)
-        w.spawn(Turret(-10.0, 15.0, [spiral, rings], hold=720))
-        w.spawn(Turret(10.0, 15.0, [rings, spiral], hold=720))
-        yield wait(240)
-        yield from _swoop(w, 4, -1.0, gap=28)
+        spiral = Spiral(counter=PINK_NEEDLE, volleys=40)
+        rings = Ring(bursts=3, style=GOLD_ORB)
+        w.spawn(Turret(-0.45 * hw, 0.45 * hh, [spiral, rings], start_y=_top(w)))
+        w.spawn(Turret(0.45 * hw, 0.45 * hh, [rings, spiral], start_y=_top(w)))
+        yield wait(150)
+        yield from _swoop(w, 4, -1.0, gap=20)
         yield until(_no_enemies(w))
 
-        converge = Converge(count=20, bursts=3, interval=55)
-        w.spawn(
-            Turret(
-                0.0, 13.0, [converge, Ring(count=32, speed=6.5, bursts=3, style=CYAN_ORB)], hold=900
-            )
-        )
+        finale = [Converge(bursts=3), Ring(count=22, bursts=3, style=CYAN_ORB)]
+        w.spawn(Turret(0.0, 0.4 * hh, finale, start_y=_top(w), hold=600))
         for _ in range(3):
-            yield wait(150)
-            yield from _swoop(w, 3, 1.0, gap=26)
-            yield wait(60)
-            yield from _swoop(w, 3, -1.0, gap=26)
+            yield wait(100)
+            yield from _swoop(w, 3, 1.0, gap=18)
+            yield wait(40)
+            yield from _swoop(w, 3, -1.0, gap=18)
         yield until(_no_enemies(w))
 
         w.show_banner("STAGE CLEAR", 150)
         w.score += 5000
-        yield wait(180)
+        yield wait(150)
         w.loop += 1
 
 
@@ -86,12 +86,13 @@ def stress(w: World) -> Script:
     bullets alive; the player autofires and cannot be hit."""
     w.player.immortal = True
     w.player.autofire = True
-    hw = w.field.half_width
-    ring = Ring(count=20, speed=6.0, bursts=1, style=PINK_ORB)
+    hw, hh = w.field.half_width, w.field.half_height
+    ring = Ring(count=20, bursts=1, style=PINK_ORB)
     for row in range(5):
         for col in range(10):
-            x = -hw + 2.0 + col * (2.0 * hw - 4.0) / 9.0
-            w.spawn(Turret(x, 22.0 - row * 4.0, [ring], hold=None, rest=54, hp=float("inf")))
+            x = -hw + 3.0 + col * (2.0 * hw - 6.0) / 9.0
+            y = hh - 3.0 - row * 3.5
+            w.spawn(Turret(x, y, [ring], start_y=_top(w), hold=None, rest=20, hp=float("inf")))
             yield None
 
 

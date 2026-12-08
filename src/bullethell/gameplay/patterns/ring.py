@@ -12,10 +12,10 @@ from bullethell.gameplay.styles import PINK_ORB
 class Ring(Pattern):
     """Bursts of evenly spaced bullets; each burst turns part of a gap, so rings interleave."""
 
-    count: int = 24
-    speed: float = 9.0
+    count: int = 18
+    speed: float = 16.0
     bursts: int = 3
-    interval: int = 40  # ticks between bursts
+    interval: int = 30  # ticks between bursts
     turn: float = 0.5  # fraction of the gap between bullets that each burst rotates
     aimed: bool = False  # first bullet heads at the player (else a random heading)
     accel: float = 0.0

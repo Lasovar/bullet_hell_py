@@ -14,11 +14,11 @@ class Spiral(Pattern):
     bends the arms (the bullets' own turn rate); ``counter`` adds a counter-rotating spiral
     (a child emitter) in that style."""
 
-    arms: int = 4
-    speed: float = 8.0
-    turn: float = 0.2  # radians the arms rotate between volleys
-    interval: int = 5
-    volleys: int = 60
+    arms: int = 3
+    speed: float = 15.0
+    turn: float = 0.26  # radians the arms rotate between volleys
+    interval: int = 6
+    volleys: int = 50
     curve: float = 0.0  # rad/s
     accel: float = 0.0
     counter: BulletStyle | None = None

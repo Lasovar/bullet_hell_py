@@ -66,7 +66,7 @@ def test_hit_costs_a_ship_clears_bullets_and_grants_invulnerability() -> None:
 def test_graze_scores_once_per_bullet() -> None:
     world, idle = World(1), InputState({})
     p = world.player
-    bullet_at(world, p.x + 1.2, p.y)  # outside the hitbox, inside the graze ring
+    bullet_at(world, p.x + 1.8, p.y)  # outside the hitbox (0.75 + 0.45), inside the graze ring
     for _ in range(5):
         world.step(idle)
     assert world.grazes == 1 and world.score == World.GRAZE_POINTS and p.lives == Player.LIVES

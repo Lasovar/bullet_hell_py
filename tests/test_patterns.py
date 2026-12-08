@@ -18,11 +18,11 @@ def spawns_per_tick(pattern: Pattern, ticks: int, seed: int = 5) -> tuple[World,
     world = World(seed)
     world.player.immortal = True
     world.fire(Point(0.0, 15.0), pattern)
-    counts = [world.bullets.count]
+    counts = [world.bullets.spawned]
     for _ in range(ticks):
-        before = world.bullets.count
+        before = world.bullets.spawned
         world.step(NO_INPUT)
-        counts.append(world.bullets.count - before)
+        counts.append(world.bullets.spawned - before)
     return world, counts
 
 
