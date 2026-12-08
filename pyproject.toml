@@ -14,6 +14,7 @@ build-assets = "bullethell.tools.build_assets:main"
 
 [dependency-groups]
 dev = [
+    "pylint>=4.1.5",
     "pytest>=8.4",
     "ruff>=0.14",
 ]

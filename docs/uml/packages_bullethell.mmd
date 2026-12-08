@@ -1,0 +1,194 @@
+classDiagram
+  class bullethell {
+  }
+  style bullethell fill:#77AADD
+  class assets {
+  }
+  style assets fill:#99DDFF
+  class manifest {
+  }
+  style manifest fill:#99DDFF
+  class watcher {
+  }
+  style watcher fill:#99DDFF
+  class core {
+  }
+  style core fill:#44BB99
+  class clock {
+  }
+  style clock fill:#44BB99
+  class events {
+  }
+  style events fill:#44BB99
+  class frame_stats {
+  }
+  style frame_stats fill:#44BB99
+  class input {
+  }
+  style input fill:#44BB99
+  class interp {
+  }
+  style interp fill:#44BB99
+  class matrices {
+  }
+  style matrices fill:#44BB99
+  class game {
+  }
+  style game fill:#77AADD
+  class main {
+  }
+  style main fill:#77AADD
+  class paths {
+  }
+  style paths fill:#77AADD
+  class render {
+  }
+  style render fill:#BBCC33
+  class camera {
+  }
+  style camera fill:#BBCC33
+  class mesh {
+  }
+  style mesh fill:#BBCC33
+  class post {
+  }
+  style post fill:#BBCC33
+  class crt {
+  }
+  style crt fill:#BBCC33
+  class effect {
+  }
+  style effect fill:#BBCC33
+  class tonemap {
+  }
+  style tonemap fill:#BBCC33
+  class renderer {
+  }
+  style renderer fill:#BBCC33
+  class sdl3 {
+  }
+  style sdl3 fill:#BBCC33
+  class buffers {
+  }
+  style buffers fill:#BBCC33
+  class context {
+  }
+  style context fill:#BBCC33
+  class pipelines {
+  }
+  style pipelines fill:#BBCC33
+  class renderer {
+  }
+  style renderer fill:#BBCC33
+  class sdl {
+  }
+  style sdl fill:#BBCC33
+  class shaders {
+  }
+  style shaders fill:#BBCC33
+  class targets {
+  }
+  style targets fill:#BBCC33
+  class text {
+  }
+  style text fill:#BBCC33
+  class scenes {
+  }
+  style scenes fill:#AAAA00
+  class pause {
+  }
+  style pause fill:#AAAA00
+  class sandbox {
+  }
+  style sandbox fill:#AAAA00
+  class scene {
+  }
+  style scene fill:#AAAA00
+  class tools {
+  }
+  style tools fill:#EEDD88
+  class build_assets {
+  }
+  style build_assets fill:#EEDD88
+  class png {
+  }
+  style png fill:#EEDD88
+  class ui {
+  }
+  style ui fill:#EE8866
+  class dev_overlay {
+  }
+  style dev_overlay fill:#EE8866
+  watcher --> bullethell
+  watcher --> paths
+  watcher --> build_assets
+  events --> input
+  events --> sdl
+  input --> sdl
+  game --> watcher
+  game --> clock
+  game --> events
+  game --> frame_stats
+  game --> input
+  game --> crt
+  game --> effect
+  game --> tonemap
+  game --> renderer
+  game --> context
+  game --> renderer
+  game --> scene
+  game --> dev_overlay
+  main --> game
+  main --> sandbox
+  main --> build_assets
+  camera --> matrices
+  crt --> effect
+  tonemap --> effect
+  buffers --> context
+  buffers --> sdl
+  context --> sdl
+  pipelines --> context
+  pipelines --> sdl
+  pipelines --> shaders
+  renderer --> camera
+  renderer --> effect
+  renderer --> renderer
+  renderer --> buffers
+  renderer --> context
+  renderer --> pipelines
+  renderer --> sdl
+  renderer --> targets
+  renderer --> text
+  renderer --> png
+  sdl --> paths
+  shaders --> bullethell
+  shaders --> paths
+  shaders --> context
+  shaders --> sdl
+  targets --> context
+  targets --> sdl
+  text --> bullethell
+  text --> paths
+  pause --> input
+  pause --> renderer
+  pause --> text
+  pause --> scene
+  sandbox --> clock
+  sandbox --> input
+  sandbox --> interp
+  sandbox --> camera
+  sandbox --> mesh
+  sandbox --> renderer
+  sandbox --> pause
+  sandbox --> scene
+  build_assets --> bullethell
+  build_assets --> manifest
+  build_assets --> paths
+  dev_overlay --> text
+  renderer ..> camera
+  renderer ..> effect
+  sandbox ..> game
+  scene ..> input
+  scene ..> game
+  scene ..> renderer
+  dev_overlay ..> game

@@ -1,0 +1,427 @@
+classDiagram
+  class Action {
+    name
+  }
+  style Action fill:#44BB99
+  class BackgroundParams {
+    clear_color : tuple[float, float, float]
+  }
+  style BackgroundParams fill:#BBCC33
+  class BuildResult {
+    built : list[str]
+    failed : dict[str, str]
+    removed : list[str]
+    stale : list[str]
+    up_to_date : list[str]
+  }
+  style BuildResult fill:#EEDD88
+  class CRTEffect {
+    curvature : float
+    enabled : bool
+    glitch_active : bool
+    glitch_duration : float
+    glitch_every : tuple
+    glitch_height : float
+    hum : float
+    scanline_strength : float
+    scanlines : float
+    shader : str
+    vignette : float
+    band_centre() float
+    trigger_glitch(intensity: float) None
+    uniforms(width: int, height: int, time: float) np.ndarray
+    update(dt: float) None
+  }
+  style CRTEffect fill:#BBCC33
+  class Camera {
+    distance : float
+    eye : np.ndarray
+    far : float
+    fov_deg : float
+    near : float
+    target : ndarray
+    tilt_deg : float
+    view_proj(aspect: float) np.ndarray
+  }
+  style Camera fill:#BBCC33
+  class DevOverlay {
+    visible : bool
+    compose(game: Game) str
+    draw(game: Game, now: float) None
+  }
+  style DevOverlay fill:#EE8866
+  class EventPump {
+    input
+    quit : bool
+    poll() None
+  }
+  style EventPump fill:#44BB99
+  class FixedStepClock {
+    alpha : float
+    dropped_time : float
+    dt : float
+    max_ticks_per_frame : int
+    tick : int
+    tick_rate : int
+    time : float
+    advance(real_dt: float) int
+  }
+  style FixedStepClock fill:#44BB99
+  class FrameStats {
+    count : int
+    print_every_second : bool
+    recent
+    warmup : int
+    record(frame_ms: float, events_ms: float, update_ms: float, render_ms: float, wait_ms: float) None
+    summary() str
+  }
+  style FrameStats fill:#44BB99
+  class Game {
+    crt
+    ctx
+    events
+    overlay
+    services
+    stats
+    ticks_last_frame : int
+    watcher : NoneType
+    close() None
+    run() None
+    start(scene_factory) None
+  }
+  style Game fill:#77AADD
+  class GpuContext {
+    device
+    driver : str
+    present_mode_name : str
+    shader_format : int
+    swapchain_format
+    window
+    close() None
+    describe() str
+    display_info() tuple[str, float, float]
+    set_vsync(vsync: bool) str
+  }
+  style GpuContext fill:#BBCC33
+  class InputState {
+    bindings : dict[int, Action]
+    held : ndarray
+    clear() None
+    end_tick() None
+    is_held(action: Action) bool
+    key_event(key: int, down: bool, repeat: bool) None
+    movement() tuple[float, float]
+    pressed(action: Action) bool
+    released(action: Action) bool
+  }
+  style InputState fill:#44BB99
+  class InstanceBuffer {
+    buffer
+    capacity
+    row_bytes
+    record(copy_pass: ctypes._Pointer) None
+    release() None
+    stage(count: int) int
+  }
+  style InstanceBuffer fill:#BBCC33
+  class InstanceStream {
+    capacity : int
+    id : int
+  }
+  style InstanceStream fill:#BBCC33
+  class Manifest {
+    root : Path
+    sections : dict[str, dict[str, dict]]
+    forget(section: str, name: str) list[Path]
+    is_dirty(section: str, name: str, digest: str, outputs: Iterable[Path]) bool
+    load(path: Path, root: Path) Manifest
+    names(section: str) list[str]
+    record(section: str, name: str, digest: str, outputs: Iterable[Path]) None
+    save(path: Path) None
+  }
+  style Manifest fill:#99DDFF
+  class MeshHandle {
+    id : int
+    index_count : int
+  }
+  style MeshHandle fill:#BBCC33
+  class OrbitField {
+    RINGS : int
+    bob
+    bob_rate
+    count : int
+    curr : ndarray
+    instances : ndarray
+    omega
+    phase
+    prev : ndarray
+    radius
+    spin_rate
+    z0
+    reset(t: float) None
+    tick(t: float) None
+    write_instances(alpha: float) None
+  }
+  style OrbitField fill:#AAAA00
+  class PauseScene {
+    HINT : str
+    TITLE : str
+    blocks_update : bool
+    draws_below : bool
+    render(renderer: Renderer, alpha: float) None
+    update(input: InputState) None
+  }
+  style PauseScene fill:#AAAA00
+  class PipelineLibrary {
+    add(name: str, vertex: str, fragment: str, describe: Describe) ctypes._Pointer
+    get(name: str) ctypes._Pointer | None
+    release_all() None
+    reload(shaders: set[str]) list[str]
+  }
+  style PipelineLibrary fill:#BBCC33
+  class PlayerMarker {
+    BOUNDS : tuple
+    FOCUS_SPEED : float
+    SPEED : float
+    instances : ndarray
+    pos : ndarray
+    prev : ndarray
+    spin : float
+    tick(input: InputState) None
+    write_instances(alpha: float) None
+  }
+  style PlayerMarker fill:#AAAA00
+  class PostChain {
+    effects : list[PostEffect]
+    active() list[PostEffect]
+    get(kind: type[E]) E
+    update(dt: float) None
+  }
+  style PostChain fill:#BBCC33
+  class PostEffect {
+    enabled : bool
+    shader : ClassVar[str]
+    uniforms(width: int, height: int, time: float)* np.ndarray
+    update(dt: float)* None
+  }
+  style PostEffect fill:#BBCC33
+  class RenderStats {
+    draw_calls : int
+    glyphs : int
+    instances : int
+    render_passes : int
+    uploaded_bytes : int
+    reset() None
+  }
+  style RenderStats fill:#BBCC33
+  class RenderTargets {
+    color : NoneType, ctypes._Pointer | None
+    color_format
+    depth : NoneType, ctypes._Pointer | None
+    depth_format
+    depth_format_name : str
+    height : int
+    post : list[ctypes._Pointer]
+    width : int
+    ensure(width: int, height: int) bool
+    release() None
+  }
+  style RenderTargets fill:#BBCC33
+  class Renderer {
+    size : tuple[int, int]
+    stats
+    begin_frame()* bool
+    capture_next_frame(path: Path)* None
+    close()* None
+    create_instance_stream(array: np.ndarray)* InstanceStream
+    create_mesh(vertices: np.ndarray, indices: np.ndarray)* MeshHandle
+    describe()* str
+    draw_background(params: BackgroundParams)* None
+    draw_instances(mesh: MeshHandle, stream: InstanceStream, count: int)* None
+    draw_particles(pool: object)* None
+    draw_text(text: str, x: float, y: float)* None
+    end_frame()* None
+    post_process(chain: PostChain)* None
+    reload_shaders(names: list[str])* None
+    set_camera(camera: Camera)* None
+  }
+  style Renderer fill:#BBCC33
+  class SDL3GPURenderer {
+    acquire_wait : float
+    ctx
+    font_texture
+    linear_sampler
+    nearest_sampler
+    output_size : tuple
+    pipelines
+    render_scale
+    size : tuple[int, int]
+    stats
+    targets
+    begin_frame() bool
+    capture_next_frame(path: Path) None
+    close() None
+    create_instance_stream(array: np.ndarray) InstanceStream
+    create_mesh(vertices: np.ndarray, indices: np.ndarray) MeshHandle
+    describe() str
+    draw_background(params: BackgroundParams) None
+    draw_instances(mesh: MeshHandle, stream: InstanceStream, count: int) None
+    draw_particles(pool: object)* None
+    draw_text(text: str, x: float, y: float) None
+    end_frame() None
+    post_process(chain: PostChain) None
+    reload_shaders(names: list[str]) None
+    set_camera(camera: Camera) None
+  }
+  style SDL3GPURenderer fill:#BBCC33
+  class SDLError {
+  }
+  style SDLError fill:#BBCC33
+  class SandboxScene {
+    background
+    camera
+    cube
+    field
+    field_stream
+    player
+    player_stream
+    ticks : int
+    debug_counts() dict[str, int]
+    render(renderer: Renderer, alpha: float) None
+    update(input: InputState) None
+  }
+  style SandboxScene fill:#AAAA00
+  class Scene {
+    blocks_update : bool
+    draws_below : bool
+    services
+    debug_counts() dict[str, int]
+    enter()* None
+    exit()* None
+    render(renderer: Renderer, alpha: float)* None
+    update(input: InputState)* None
+  }
+  style Scene fill:#AAAA00
+  class SceneManager {
+    scenes : tuple[Scene, ...]
+    top : Scene | None
+    apply_pending() None
+    pop() None
+    push(scene: Scene) None
+    render(renderer: Renderer, alpha: float) None
+    replace(scene: Scene) None
+    update(input: InputState) None
+  }
+  style SceneManager fill:#AAAA00
+  class Services {
+    clock
+    input
+    post
+    quit_requested : bool
+    renderer
+    rng
+    scenes
+    settings
+  }
+  style Services fill:#77AADD
+  class Settings {
+    dev : bool
+    driver : str | None
+    render_scale : float
+    sandbox_count : int
+    seed : int
+    vsync : bool
+  }
+  style Settings fill:#77AADD
+  class ShaderBuildError {
+  }
+  style ShaderBuildError fill:#EEDD88
+  class ShaderCompileError {
+    result
+  }
+  style ShaderCompileError fill:#EEDD88
+  class ShaderJob {
+    name : str
+    source : Path
+    stage : str
+    outputs(out_dir: Path) list[Path]
+  }
+  style ShaderJob fill:#EEDD88
+  class ShaderWatcher {
+    interval : float
+    src_dir : Path
+    poll(now: float) list[str]
+  }
+  style ShaderWatcher fill:#99DDFF
+  class TextBatch {
+    array : ndarray
+    count : int
+    add(text: str, x: float, y: float, size: float, color: tuple[float, float, float, float], line_spacing: float) None
+    add_shadowed(text: str, x: float, y: float, size: float, color: tuple[float, float, float, float]) None
+    clear() None
+  }
+  style TextBatch fill:#BBCC33
+  class TonemapEffect {
+    exposure : float
+    saturation : float
+    shader : str
+    shoulder : float
+    uniforms(width: int, height: int, time: float) np.ndarray
+  }
+  style TonemapEffect fill:#BBCC33
+  class ToolsMissingError {
+  }
+  style ToolsMissingError fill:#EEDD88
+  class WindowAverages {
+    events : float
+    fps : float
+    frame : float
+    frame_max : float
+    long_frames : float
+    render : float
+    update : float
+    wait : float
+  }
+  style WindowAverages fill:#44BB99
+  class _Entry {
+    describe : Callable
+    fragment : str
+    pipeline : _Pointer
+    vertex : str
+  }
+  style _Entry fill:#BBCC33
+  CRTEffect --|> PostEffect
+  TonemapEffect --|> PostEffect
+  SDL3GPURenderer --|> Renderer
+  PauseScene --|> Scene
+  SandboxScene --|> Scene
+  ShaderCompileError --|> ShaderBuildError
+  ToolsMissingError --|> ShaderBuildError
+  Services --> FixedStepClock : clock
+  Services --> InputState : input
+  Services --> Settings : settings
+  Services --> PostChain : post
+  Renderer --> RenderStats : stats
+  Services --> Renderer : renderer
+  Services --> SceneManager : scenes
+  ShaderWatcher --* Game : watcher
+  EventPump --* Game : events
+  FrameStats --* Game : stats
+  WindowAverages --* FrameStats : recent
+  Services --* Game : services
+  Camera --* SandboxScene : camera
+  CRTEffect --* Game : crt
+  BackgroundParams --* SandboxScene : background
+  RenderStats --* SDL3GPURenderer : stats
+  GpuContext --* Game : ctx
+  PipelineLibrary --* SDL3GPURenderer : pipelines
+  RenderTargets --* SDL3GPURenderer : targets
+  OrbitField --* SandboxScene : field
+  PlayerMarker --* SandboxScene : player
+  DevOverlay --* Game : overlay
+  Action --o InputState : bindings
+  InputState --o EventPump : input
+  Services --o Scene : services
+  PostEffect --o PostChain : effects
+  GpuContext --o SDL3GPURenderer : ctx
+  BuildResult --o ShaderCompileError : result
