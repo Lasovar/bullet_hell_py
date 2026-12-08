@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from bullethell.core.matrices import look_at, perspective
 from bullethell.render.camera import Camera
@@ -35,3 +36,16 @@ def test_camera_sees_plane_with_y_up_on_screen() -> None:
     right = project(m, (10, 0, 0))
     assert np.allclose(centre[:2], 0, atol=1e-5) and 0 < centre[2] < 1
     assert ahead[1] > centre[1] and right[0] > centre[0]
+
+
+@pytest.mark.parametrize("aspect", [16 / 9, 4 / 3, 1.0, 0.6, 21 / 9])
+def test_camera_fit_frames_the_playfield(aspect: float) -> None:
+    from bullethell.render.camera import Camera
+
+    cam = Camera(fov_deg=30.0)
+    cam.fit(20.0, 26.0, aspect, margin=0.05)
+    corners = np.array([[-20, -26, 0], [20, -26, 0], [20, 26, 0], [-20, 26, 0]], dtype=float)
+    ndc = cam.project(corners, aspect)
+    assert ndc[0, 1] == pytest.approx(-ndc[2, 1], abs=1e-4)  # centred vertically
+    assert np.abs(ndc).max() == pytest.approx(0.95, abs=1e-3)  # touches the margin on one side
+    assert np.all(np.abs(ndc) <= 0.95 + 1e-3)
