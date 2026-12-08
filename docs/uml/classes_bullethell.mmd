@@ -3,9 +3,27 @@ classDiagram
     name
   }
   style Action fill:#44BB99
+  class AimedBurst {
+    bursts : int
+    count : int
+    interval : int
+    row_speed : float
+    rows : int
+    speed : float
+    spread : float
+    style
+    run(e: Emitter) Script
+  }
+  style AimedBurst fill:#BBCC33
+  class Anchor {
+    alive : bool
+    x : float
+    y : float
+  }
+  style Anchor fill:#BBCC33
   class AssetBuildError {
   }
-  style AssetBuildError fill:#EEDD88
+  style AssetBuildError fill:#EE8866
   class AssetWatcher {
     interval : float
     poll(now: float) Rebuilt
@@ -14,7 +32,7 @@ classDiagram
   class BackgroundParams {
     clear_color : tuple[float, float, float]
   }
-  style BackgroundParams fill:#BBCC33
+  style BackgroundParams fill:#AAAA00
   class BuildResult {
     built : list[str]
     failed : dict[str, str]
@@ -22,7 +40,56 @@ classDiagram
     stale : list[str]
     up_to_date : list[str]
   }
-  style BuildResult fill:#EEDD88
+  style BuildResult fill:#EE8866
+  class BulletPool {
+    KIND_PLAIN : int
+    accel : ndarray
+    age : ndarray
+    aim : ndarray
+    ang_vel : ndarray
+    angle
+    bounds : tuple[float, float, float, float]
+    change_at : ndarray
+    damage : ndarray
+    grazed : ndarray
+    instances : ndarray
+    kind : ndarray
+    lifetime : ndarray
+    look : ndarray
+    mesh : ndarray
+    mesh_count : list[int]
+    mesh_first : list[int]
+    meshes : list[str]
+    new_accel : ndarray
+    new_ang_vel : ndarray
+    new_speed : ndarray
+    prev : ndarray
+    radius : ndarray
+    speed : ndarray
+    state : ndarray
+    target : tuple
+    x
+    y
+    clear() None
+    kill(slots: np.ndarray) None
+    mesh_id(name: str) int
+    refresh() None
+    spawn(x: float | np.ndarray, y: float | np.ndarray, angle: float | np.ndarray, speed: float | np.ndarray, style: BulletStyle) int
+    update() None
+    write_instances(alpha: float) int
+  }
+  style BulletPool fill:#BBCC33
+  class BulletStyle {
+    color : tuple[float, float, float]
+    damage : float
+    emission : float
+    mesh : str
+    radius : float
+    scale : float
+    spin : float
+    z : float
+  }
+  style BulletStyle fill:#BBCC33
   class CRTEffect {
     beam_bright : float
     beam_dark : float
@@ -54,7 +121,7 @@ classDiagram
     uniforms(name: str, width: int, height: int, time: float) np.ndarray
     update(dt: float) None
   }
-  style CRTEffect fill:#BBCC33
+  style CRTEffect fill:#AAAA00
   class Camera {
     distance : float
     eye : np.ndarray
@@ -63,15 +130,30 @@ classDiagram
     near : float
     target : ndarray
     tilt_deg : float
+    fit(half_width: float, half_height: float, aspect: float, margin: float) None
+    project(points: np.ndarray, aspect: float) np.ndarray
     view_proj(aspect: float) np.ndarray
   }
-  style Camera fill:#BBCC33
+  style Camera fill:#AAAA00
+  class Converge {
+    brake : int
+    bursts : int
+    count : int
+    dash : float
+    dash_accel : float
+    hold : int
+    interval : int
+    speed : float
+    style
+    run(e: Emitter) Script
+  }
+  style Converge fill:#BBCC33
   class DevOverlay {
     visible : bool
     compose(game: Game) str
     draw(game: Game, now: float) None
   }
-  style DevOverlay fill:#EE8866
+  style DevOverlay fill:#FFAABB
   class DroneSquad {
     FLASH_EVERY : int
     FLASH_TICKS : int
@@ -82,7 +164,63 @@ classDiagram
     tick(tick: int) None
     write_instances(alpha: float) None
   }
-  style DroneSquad fill:#AAAA00
+  style DroneSquad fill:#EEDD88
+  class Emitter {
+    anchor
+    offset : tuple
+    owner : NoneType
+    pool
+    position : tuple[float, float]
+    rng : np.random.Generator
+    world
+    aimed(count: int, speed: float, style: BulletStyle, spread: float) int
+    angle_to_player() float
+    fan(count: int, speed: float, style: BulletStyle, angle: float, spread: float) int
+    fire(angles: float | np.ndarray, speeds: float | np.ndarray, style: BulletStyle) int
+    line(count: int, speed: float, max_speed: float, style: BulletStyle, angle: float) int
+    ring(count: int, speed: float, style: BulletStyle, angle: float) int
+    start(pattern: Pattern) Task
+  }
+  style Emitter fill:#BBCC33
+  class Enemy {
+    FLASH_TICKS : ClassVar[int]
+    age : int
+    alive : bool
+    escaped : bool
+    flash : int
+    hp : float
+    max_hp : ClassVar[float]
+    mesh : ClassVar[str]
+    points : ClassVar[int]
+    prev_roll : float
+    prev_x : float
+    prev_y : float
+    prev_yaw : float
+    radius : ClassVar[float]
+    roll : float
+    scale : ClassVar[float]
+    x : float
+    y : float
+    yaw : float
+    hit(damage: float) bool
+    settle() None
+    step(world: World) None
+    update(world: World)* None
+    write_instance(row: np.ndarray, alpha: float) None
+  }
+  style Enemy fill:#BBCC33
+  class EnemyGroup {
+    capacity : int
+    members : list[Enemy]
+    radius : ndarray
+    x : ndarray
+    y : ndarray
+    add(enemy: Enemy) Enemy
+    remove_gone() list[Enemy]
+    sync_hitboxes(field: Playfield) int
+    update(world: World) None
+  }
+  style EnemyGroup fill:#BBCC33
   class EventPump {
     input
     quit : bool
@@ -123,6 +261,27 @@ classDiagram
     start(scene_factory) None
   }
   style Game fill:#77AADD
+  class GameOverScene {
+    HINT : str
+    blocks_update : bool
+    draws_below : bool
+    game
+    render(renderer: Renderer, alpha: float) None
+    update(input: InputState) None
+  }
+  style GameOverScene fill:#EEDD88
+  class GameScene {
+    best : int
+    stage : str
+    view
+    world
+    debug_counts() dict[str, int]
+    exit() None
+    render(renderer: Renderer, alpha: float) None
+    restart() None
+    update(input: InputState) None
+  }
+  style GameScene fill:#EEDD88
   class GpuContext {
     device
     driver : str
@@ -135,7 +294,26 @@ classDiagram
     display_info() tuple[str, float, float]
     set_vsync(vsync: bool) str
   }
-  style GpuContext fill:#BBCC33
+  style GpuContext fill:#AAAA00
+  class Grunt {
+    BANK : float
+    MAX_BANK : float
+    duration : int
+    escaped : bool
+    fire_at : tuple
+    max_hp : float
+    mesh : str
+    path : tuple
+    pattern : NoneType
+    points : int
+    radius : float
+    roll : float
+    x
+    y
+    yaw
+    update(world: World) None
+  }
+  style Grunt fill:#BBCC33
   class InputState {
     bindings : dict[int, Action]
     held : ndarray
@@ -156,12 +334,12 @@ classDiagram
     release() None
     stage(count: int) int
   }
-  style InstanceBuffer fill:#BBCC33
+  style InstanceBuffer fill:#AAAA00
   class InstanceStream {
     capacity : int
     id : int
   }
-  style InstanceStream fill:#BBCC33
+  style InstanceStream fill:#AAAA00
   class InterpolatedColumns {
     columns : tuple[int, ...]
     curr : ndarray
@@ -181,7 +359,7 @@ classDiagram
     sun_color : tuple[float, float, float]
     sun_direction : tuple[float, float, float]
   }
-  style Lighting fill:#BBCC33
+  style Lighting fill:#AAAA00
   class Manifest {
     root : Path
     sections : dict[str, dict[str, dict]]
@@ -205,14 +383,14 @@ classDiagram
     size : tuple[int, int, int]
     vertices : ndarray
   }
-  style MeshData fill:#EEDD88
+  style MeshData fill:#EE8866
   class MeshError {
   }
-  style MeshError fill:#EEDD88
+  style MeshError fill:#EE8866
   class MeshHandle {
     id : int
   }
-  style MeshHandle fill:#BBCC33
+  style MeshHandle fill:#AAAA00
   class MeshLibrary {
     mesh_dir : Path
     renderer
@@ -237,11 +415,15 @@ classDiagram
     tick(t: float) None
     write_instances(alpha: float) None
   }
-  style OrbField fill:#AAAA00
+  style OrbField fill:#EEDD88
   class PartialBuildError {
     result
   }
-  style PartialBuildError fill:#EEDD88
+  style PartialBuildError fill:#EE8866
+  class Pattern {
+    run(e: Emitter)* Script
+  }
+  style Pattern fill:#BBCC33
   class PauseScene {
     HINT : str
     TITLE : str
@@ -250,14 +432,45 @@ classDiagram
     render(renderer: Renderer, alpha: float) None
     update(input: InputState) None
   }
-  style PauseScene fill:#AAAA00
+  style PauseScene fill:#EEDD88
   class PipelineLibrary {
     add(name: str, vertex: str, fragment: str, describe: Describe) ctypes._Pointer
     get(name: str) ctypes._Pointer | None
     release_all() None
     reload(shaders: set[str]) list[str]
   }
-  style PipelineLibrary fill:#BBCC33
+  style PipelineLibrary fill:#AAAA00
+  class Player {
+    BANK : float
+    BODY : float
+    FIRE_EVERY : int
+    FOCUS_SPEED : float
+    GRAZE : float
+    HITBOX : float
+    INVULNERABLE : int
+    LIVES : int
+    SCALE : float
+    SHOT_SPEED : float
+    SPEED : float
+    alive : bool
+    autofire : bool
+    field
+    firing : bool
+    focused : bool
+    immortal : bool
+    invulnerable : int
+    lives : int
+    prev : tuple
+    roll : float
+    spawn_point : tuple
+    x : float
+    y
+    hit() bool
+    pose(alpha: float) tuple[float, float, float]
+    update(input: InputState, world: World) None
+    visible(tick: int) bool
+  }
+  style Player fill:#BBCC33
   class PlayerShip {
     BANK : float
     BOUNDS : tuple
@@ -269,14 +482,43 @@ classDiagram
     tick(input: InputState) None
     write_instances(alpha: float) None
   }
-  style PlayerShip fill:#AAAA00
+  style PlayerShip fill:#EEDD88
+  class Playfield {
+    despawn_bounds : tuple[float, float, float, float]
+    half_height : float
+    half_width : float
+    margin : float
+    rect : tuple[float, float, float, float]
+    contains(x: float, y: float) bool
+  }
+  style Playfield fill:#BBCC33
+  class Point {
+    alive : bool
+    x : float
+    y : float
+  }
+  style Point fill:#BBCC33
+  class Pool {
+    alive : ndarray
+    capacity : int
+    count : int
+    high : int
+    live
+    allocate(n: int) np.ndarray
+    clear() None
+    kill_where(mask: np.ndarray) int
+    refresh() None
+    release(slots: np.ndarray) None
+    update()* None
+  }
+  style Pool fill:#BBCC33
   class PostChain {
     effects : list[PostEffect]
     active() list[PostEffect]
     get(kind: type[E]) E
     update(dt: float) None
   }
-  style PostChain fill:#BBCC33
+  style PostChain fill:#AAAA00
   class PostEffect {
     enabled : bool
     passes : ClassVar[tuple[PostPass, ...]]
@@ -284,13 +526,13 @@ classDiagram
     uniforms(name: str, width: int, height: int, time: float)* np.ndarray
     update(dt: float)* None
   }
-  style PostEffect fill:#BBCC33
+  style PostEffect fill:#AAAA00
   class PostPass {
     inputs : tuple[str, ...]
     name : str
     shader : str
   }
-  style PostPass fill:#BBCC33
+  style PostPass fill:#AAAA00
   class Rebuilt {
     meshes : list[str]
     shaders : list[str]
@@ -304,7 +546,7 @@ classDiagram
     uploaded_bytes : int
     reset() None
   }
-  style RenderStats fill:#BBCC33
+  style RenderStats fill:#AAAA00
   class RenderTargets {
     color : NoneType, ctypes._Pointer | None
     color_format
@@ -317,7 +559,7 @@ classDiagram
     post_texture(key: object, width: int, height: int) ctypes._Pointer
     release() None
   }
-  style RenderTargets fill:#BBCC33
+  style RenderTargets fill:#AAAA00
   class Renderer {
     size : tuple[int, int]
     stats
@@ -333,12 +575,26 @@ classDiagram
     draw_text(text: str, x: float, y: float)* None
     end_frame()* None
     post_process(chain: PostChain)* None
+    release_instance_stream(stream: InstanceStream)* None
     reload_shaders(names: list[str])* None
     set_camera(camera: Camera)* None
+    set_clip_rect(rect: tuple[float, float, float, float] | None)* None
     set_lighting(lighting: Lighting)* None
     update_mesh(mesh: MeshHandle, vertices: np.ndarray, indices: np.ndarray)* None
   }
-  style Renderer fill:#BBCC33
+  style Renderer fill:#AAAA00
+  class Ring {
+    accel : float
+    aimed : bool
+    bursts : int
+    count : int
+    interval : int
+    speed : float
+    style
+    turn : float
+    run(e: Emitter) Script
+  }
+  style Ring fill:#BBCC33
   class SDL3GPURenderer {
     acquire_wait : float
     ctx
@@ -363,15 +619,17 @@ classDiagram
     draw_text(text: str, x: float, y: float) None
     end_frame() None
     post_process(chain: PostChain) None
+    release_instance_stream(stream: InstanceStream) None
     reload_shaders(names: list[str]) None
     set_camera(camera: Camera) None
+    set_clip_rect(rect: tuple[float, float, float, float] | None) None
     set_lighting(lighting: Lighting) None
     update_mesh(mesh: MeshHandle, vertices: np.ndarray, indices: np.ndarray) None
   }
-  style SDL3GPURenderer fill:#BBCC33
+  style SDL3GPURenderer fill:#AAAA00
   class SDLError {
   }
-  style SDLError fill:#BBCC33
+  style SDLError fill:#AAAA00
   class SandboxScene {
     background
     camera
@@ -390,7 +648,7 @@ classDiagram
     render(renderer: Renderer, alpha: float) None
     update(input: InputState) None
   }
-  style SandboxScene fill:#AAAA00
+  style SandboxScene fill:#EEDD88
   class Scene {
     blocks_update : bool
     draws_below : bool
@@ -401,7 +659,7 @@ classDiagram
     render(renderer: Renderer, alpha: float)* None
     update(input: InputState)* None
   }
-  style Scene fill:#AAAA00
+  style Scene fill:#EEDD88
   class SceneManager {
     scenes : tuple[Scene, ...]
     top : Scene | None
@@ -412,7 +670,17 @@ classDiagram
     replace(scene: Scene) None
     update(input: InputState) None
   }
-  style SceneManager fill:#AAAA00
+  style SceneManager fill:#EEDD88
+  class Scheduler {
+    tasks : list[Task]
+    tick : int
+    advance() None
+    cancel_owned(owner: object) None
+    clear() None
+    run() None
+    start(script: Script, owner: object | None) Task
+  }
+  style Scheduler fill:#BBCC33
   class Services {
     clock
     input
@@ -436,22 +704,52 @@ classDiagram
   style Settings fill:#77AADD
   class ShaderBuildError {
   }
-  style ShaderBuildError fill:#EEDD88
+  style ShaderBuildError fill:#EE8866
   class ShaderJob {
     name : str
     source : Path
     stage : str
     outputs(out_dir: Path) list[Path]
   }
-  style ShaderJob fill:#EEDD88
+  style ShaderJob fill:#EE8866
+  class Spiral {
+    accel : float
+    arms : int
+    counter : BulletStyle | None
+    curve : float
+    interval : int
+    speed : float
+    style
+    turn : float
+    volleys : int
+    run(e: Emitter) Script
+  }
+  style Spiral fill:#BBCC33
+  class Task {
+    condition : Callable[[], bool] | None
+    done : bool
+    owner : object | None
+    script : Generator
+    wake : int
+    cancel() None
+  }
+  style Task fill:#BBCC33
   class TextBatch {
+    CACHE_LIMIT : int
     array : ndarray
     count : int
     add(text: str, x: float, y: float, size: float, color: tuple[float, float, float, float], line_spacing: float) None
     add_shadowed(text: str, x: float, y: float, size: float, color: tuple[float, float, float, float]) None
     clear() None
   }
-  style TextBatch fill:#BBCC33
+  style TextBatch fill:#AAAA00
+  class TickEvents {
+    grazes : int
+    kills : int
+    player_hit : bool
+    reset() None
+  }
+  style TickEvents fill:#BBCC33
   class TonemapEffect {
     exposure : float
     passes : tuple
@@ -459,13 +757,36 @@ classDiagram
     shoulder : float
     uniforms(name: str, width: int, height: int, time: float) np.ndarray
   }
-  style TonemapEffect fill:#BBCC33
+  style TonemapEffect fill:#AAAA00
   class ToolsMissingError {
   }
-  style ToolsMissingError fill:#EEDD88
+  style ToolsMissingError fill:#EE8866
+  class Turret {
+    START_Y : float
+    enter : int
+    escaped : bool
+    hold : int
+    hold_y : float
+    hp
+    max_hp : float
+    mesh : str
+    patterns : tuple
+    points : int
+    radius : float
+    rest : int
+    spin : float
+    y
+    yaw
+    update(world: World) None
+  }
+  style Turret fill:#BBCC33
+  class Until {
+    condition : Callable[[], bool]
+  }
+  style Until fill:#BBCC33
   class VoxError {
   }
-  style VoxError fill:#EEDD88
+  style VoxError fill:#EE8866
   class VoxFile {
     materials : dict[int, dict[str, str]]
     models : list[VoxModel]
@@ -473,13 +794,17 @@ classDiagram
     version : int
     emission() np.ndarray
   }
-  style VoxFile fill:#EEDD88
+  style VoxFile fill:#EE8866
   class VoxModel {
     size : tuple[int, int, int]
     voxels : ndarray
     grid() np.ndarray
   }
-  style VoxModel fill:#EEDD88
+  style VoxModel fill:#EE8866
+  class Wait {
+    ticks : int
+  }
+  style Wait fill:#BBCC33
   class WindowAverages {
     events : float
     fps : float
@@ -491,13 +816,61 @@ classDiagram
     wait : float
   }
   style WindowAverages fill:#44BB99
+  class World {
+    BULLETS : int
+    ENEMIES : int
+    GRAZE_POINTS : int
+    SHOTS : int
+    banner : NoneType, tuple[str, int] | None
+    bullets
+    enemies
+    events
+    field
+    game_over : bool
+    grazes : int
+    kills : int
+    loop : int
+    player
+    rng
+    scheduler
+    score : int
+    shots
+    stage_task : NoneType
+    tick : int
+    emitter(anchor: Anchor) Emitter
+    fire(anchor: Anchor, pattern: Pattern) Task
+    run(script: Script, owner: object | None) Task
+    show_banner(text: str, ticks: int) None
+    spawn(enemy: Enemy) Enemy
+    step(input: InputState) None
+  }
+  style World fill:#BBCC33
+  class WorldView {
+    background
+    bullet_stream
+    camera
+    enemy_rows : dict[str, tuple[np.ndarray, InstanceStream]]
+    lighting
+    meshes
+    player_rows : ndarray
+    player_stream
+    rail_stream
+    rails : ndarray
+    renderer
+    shot_stream
+    world
+    close() None
+    fit_camera(aspect: float) None
+    render(renderer: Renderer, alpha: float) None
+  }
+  style WorldView fill:#EEDD88
   class _Entry {
     describe : Callable
     fragment : str
     pipeline : _Pointer
     vertex : str
   }
-  style _Entry fill:#BBCC33
+  style _Entry fill:#AAAA00
   class _Source {
     build
     folder
@@ -507,9 +880,18 @@ classDiagram
     scan() dict[Path, int]
   }
   style _Source fill:#99DDFF
+  Grunt --|> Enemy
+  Turret --|> Enemy
+  AimedBurst --|> Pattern
+  Converge --|> Pattern
+  Ring --|> Pattern
+  Spiral --|> Pattern
+  BulletPool --|> Pool
   CRTEffect --|> PostEffect
   TonemapEffect --|> PostEffect
   SDL3GPURenderer --|> Renderer
+  GameScene --|> Scene
+  GameOverScene --|> Scene
   PauseScene --|> Scene
   SandboxScene --|> Scene
   PartialBuildError --|> AssetBuildError
@@ -519,6 +901,14 @@ classDiagram
   Services --> FixedStepClock : clock
   Services --> InputState : input
   Services --> Settings : settings
+  Scheduler --> Task : tasks
+  World --> Task : stage_task
+  EnemyGroup --> Enemy : members
+  World --> Playfield : field
+  AimedBurst --> BulletStyle : style
+  Converge --> BulletStyle : style
+  Ring --> BulletStyle : style
+  Spiral --> BulletStyle : style
   Services --> PostChain : post
   Renderer --> RenderStats : stats
   Services --> Renderer : renderer
@@ -531,10 +921,20 @@ classDiagram
   InterpolatedColumns --* OrbField : state
   InterpolatedColumns --* PlayerShip : state
   Services --* Game : services
+  Scheduler --* World : scheduler
+  EnemyGroup --* World : enemies
+  Player --* World : player
+  BulletPool --* World : bullets
+  BulletPool --* World : shots
+  TickEvents --* World : events
+  World --* GameScene : world
   Camera --* SandboxScene : camera
+  Camera --* WorldView : camera
   CRTEffect --* Game : crt
   BackgroundParams --* SandboxScene : background
+  BackgroundParams --* WorldView : background
   Lighting --* SandboxScene : lighting
+  Lighting --* WorldView : lighting
   RenderStats --* SDL3GPURenderer : stats
   GpuContext --* Game : ctx
   PipelineLibrary --* SDL3GPURenderer : pipelines
@@ -542,11 +942,16 @@ classDiagram
   DroneSquad --* SandboxScene : drones
   OrbField --* SandboxScene : orbs
   PlayerShip --* SandboxScene : player
+  WorldView --* GameScene : view
   DevOverlay --* Game : overlay
   Action --o InputState : bindings
   InputState --o EventPump : input
   Services --o Scene : services
+  Anchor --o Emitter : anchor
+  Playfield --o Player : field
+  World --o Emitter : world
   PostEffect --o PostChain : effects
   Renderer --o MeshLibrary : renderer
   GpuContext --o SDL3GPURenderer : ctx
+  GameScene --o GameOverScene : game
   BuildResult --o PartialBuildError : result

@@ -38,6 +38,66 @@ classDiagram
   class game {
   }
   style game fill:#77AADD
+  class gameplay {
+  }
+  style gameplay fill:#BBCC33
+  class collision {
+  }
+  style collision fill:#BBCC33
+  class emitters {
+  }
+  style emitters fill:#BBCC33
+  class enemies {
+  }
+  style enemies fill:#BBCC33
+  class enemy {
+  }
+  style enemy fill:#BBCC33
+  class group {
+  }
+  style group fill:#BBCC33
+  class grunt {
+  }
+  style grunt fill:#BBCC33
+  class turret {
+  }
+  style turret fill:#BBCC33
+  class patterns {
+  }
+  style patterns fill:#BBCC33
+  class aimed {
+  }
+  style aimed fill:#BBCC33
+  class converge {
+  }
+  style converge fill:#BBCC33
+  class pattern {
+  }
+  style pattern fill:#BBCC33
+  class ring {
+  }
+  style ring fill:#BBCC33
+  class spiral {
+  }
+  style spiral fill:#BBCC33
+  class player {
+  }
+  style player fill:#BBCC33
+  class playfield {
+  }
+  style playfield fill:#BBCC33
+  class pools {
+  }
+  style pools fill:#BBCC33
+  class styles {
+  }
+  style styles fill:#BBCC33
+  class waves {
+  }
+  style waves fill:#BBCC33
+  class world {
+  }
+  style world fill:#BBCC33
   class main {
   }
   style main fill:#77AADD
@@ -46,97 +106,106 @@ classDiagram
   style paths fill:#77AADD
   class render {
   }
-  style render fill:#BBCC33
+  style render fill:#AAAA00
   class camera {
   }
-  style camera fill:#BBCC33
+  style camera fill:#AAAA00
   class instance {
   }
-  style instance fill:#BBCC33
+  style instance fill:#AAAA00
   class mesh {
   }
-  style mesh fill:#BBCC33
+  style mesh fill:#AAAA00
   class post {
   }
-  style post fill:#BBCC33
+  style post fill:#AAAA00
   class crt {
   }
-  style crt fill:#BBCC33
+  style crt fill:#AAAA00
   class effect {
   }
-  style effect fill:#BBCC33
+  style effect fill:#AAAA00
   class tonemap {
   }
-  style tonemap fill:#BBCC33
+  style tonemap fill:#AAAA00
   class renderer {
   }
-  style renderer fill:#BBCC33
+  style renderer fill:#AAAA00
   class sdl3 {
   }
-  style sdl3 fill:#BBCC33
+  style sdl3 fill:#AAAA00
   class buffers {
   }
-  style buffers fill:#BBCC33
+  style buffers fill:#AAAA00
   class context {
   }
-  style context fill:#BBCC33
+  style context fill:#AAAA00
   class pipelines {
   }
-  style pipelines fill:#BBCC33
+  style pipelines fill:#AAAA00
   class renderer {
   }
-  style renderer fill:#BBCC33
+  style renderer fill:#AAAA00
   class sdl {
   }
-  style sdl fill:#BBCC33
+  style sdl fill:#AAAA00
   class shaders {
   }
-  style shaders fill:#BBCC33
+  style shaders fill:#AAAA00
   class targets {
   }
-  style targets fill:#BBCC33
+  style targets fill:#AAAA00
   class text {
   }
-  style text fill:#BBCC33
+  style text fill:#AAAA00
   class uniforms {
   }
-  style uniforms fill:#BBCC33
+  style uniforms fill:#AAAA00
   class scenes {
   }
-  style scenes fill:#AAAA00
+  style scenes fill:#EEDD88
+  class game {
+  }
+  style game fill:#EEDD88
+  class game_over {
+  }
+  style game_over fill:#EEDD88
   class pause {
   }
-  style pause fill:#AAAA00
+  style pause fill:#EEDD88
   class sandbox {
   }
-  style sandbox fill:#AAAA00
+  style sandbox fill:#EEDD88
   class scene {
   }
-  style scene fill:#AAAA00
+  style scene fill:#EEDD88
+  class world_view {
+  }
+  style world_view fill:#EEDD88
   class tools {
   }
-  style tools fill:#EEDD88
+  style tools fill:#EE8866
   class build_assets {
   }
-  style build_assets fill:#EEDD88
+  style build_assets fill:#EE8866
   class mesher {
   }
-  style mesher fill:#EEDD88
+  style mesher fill:#EE8866
   class placeholders {
   }
-  style placeholders fill:#EEDD88
+  style placeholders fill:#EE8866
   class png {
   }
-  style png fill:#EEDD88
+  style png fill:#EE8866
   class vox {
   }
-  style vox fill:#EEDD88
+  style vox fill:#EE8866
   class ui {
   }
-  style ui fill:#EE8866
+  style ui fill:#FFAABB
   class dev_overlay {
   }
-  style dev_overlay fill:#EE8866
+  style dev_overlay fill:#FFAABB
   meshes --> bullethell
   meshes --> paths
   meshes --> mesh
@@ -161,6 +230,59 @@ classDiagram
   game --> renderer
   game --> scene
   game --> dev_overlay
+  enemies --> enemy
+  enemies --> group
+  enemies --> grunt
+  enemies --> turret
+  group --> enemy
+  grunt --> enemy
+  turret --> clock
+  turret --> emitters
+  turret --> enemy
+  patterns --> aimed
+  patterns --> converge
+  patterns --> pattern
+  patterns --> ring
+  patterns --> spiral
+  aimed --> emitters
+  aimed --> pattern
+  aimed --> pools
+  aimed --> styles
+  converge --> clock
+  converge --> emitters
+  converge --> pattern
+  converge --> pools
+  converge --> styles
+  ring --> emitters
+  ring --> pattern
+  ring --> pools
+  ring --> styles
+  spiral --> emitters
+  spiral --> pattern
+  spiral --> pools
+  spiral --> styles
+  player --> clock
+  player --> input
+  player --> styles
+  pools --> clock
+  pools --> interp
+  pools --> instance
+  styles --> pools
+  waves --> emitters
+  waves --> enemies
+  waves --> patterns
+  waves --> styles
+  world --> input
+  world --> gameplay
+  world --> collision
+  world --> emitters
+  world --> enemies
+  world --> patterns
+  world --> player
+  world --> playfield
+  world --> pools
+  main --> game
+  main --> waves
   main --> game
   main --> sandbox
   main --> build_assets
@@ -197,6 +319,20 @@ classDiagram
   targets --> sdl
   text --> bullethell
   text --> paths
+  game --> input
+  game --> waves
+  game --> world
+  game --> crt
+  game --> renderer
+  game --> text
+  game --> game_over
+  game --> pause
+  game --> scene
+  game --> world_view
+  game_over --> input
+  game_over --> renderer
+  game_over --> text
+  game_over --> scene
   pause --> input
   pause --> renderer
   pause --> text
@@ -209,6 +345,13 @@ classDiagram
   sandbox --> renderer
   sandbox --> pause
   sandbox --> scene
+  world_view --> meshes
+  world_view --> pools
+  world_view --> styles
+  world_view --> world
+  world_view --> camera
+  world_view --> instance
+  world_view --> renderer
   build_assets --> bullethell
   build_assets --> manifest
   build_assets --> paths
@@ -222,8 +365,25 @@ classDiagram
   placeholders --> paths
   placeholders --> vox
   dev_overlay --> text
+  emitters ..> pattern
+  emitters ..> pools
+  emitters ..> world
+  enemy ..> world
+  group ..> playfield
+  group ..> world
+  grunt ..> patterns
+  grunt ..> world
+  turret ..> patterns
+  turret ..> world
+  pattern ..> emitters
+  player ..> playfield
+  player ..> world
+  waves ..> world
   renderer ..> camera
   renderer ..> effect
+  game ..> game
+  game_over ..> game
+  game_over ..> game
   sandbox ..> game
   scene ..> input
   scene ..> game
