@@ -1,0 +1,159 @@
+"""``Game``: owns the services and the scene stack, and runs the frame loop.
+
+Frame: poll events → 0..n fixed ticks (scenes update) → render(alpha) → present.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from bullethell.core.clock import FixedStepClock
+from bullethell.core.events import EventPump
+from bullethell.core.frame_stats import FrameStats
+from bullethell.core.input import Action, InputState, default_key_bindings
+from bullethell.render.post.crt import CRTEffect
+from bullethell.render.post.effect import PostChain
+from bullethell.render.post.tonemap import TonemapEffect
+from bullethell.render.renderer import Renderer
+from bullethell.render.sdl3.context import GpuContext
+from bullethell.render.sdl3.renderer import SDL3GPURenderer
+from bullethell.scenes.scene import SceneManager
+from bullethell.ui.dev_overlay import DevOverlay
+
+
+@dataclass(slots=True)
+class Settings:
+    dev: bool = False  # shader hot-reload, overlay on at start, F2/F4 dev keys
+    vsync: bool = True
+    render_scale: float = 1.0
+    seed: int = 1234
+    sandbox_count: int = 5000
+    driver: str | None = None
+
+
+@dataclass(slots=True)
+class Services:
+    """Everything a scene may use. Passed explicitly; no other global mutable state."""
+
+    renderer: Renderer
+    input: InputState
+    clock: FixedStepClock
+    rng: np.random.Generator  # gameplay RNG: seeded, so a run is reproducible
+    scenes: SceneManager
+    post: PostChain
+    settings: Settings
+    quit_requested: bool = False
+
+
+class Game:
+    def __init__(self, settings: Settings) -> None:
+        self.ctx = GpuContext(
+            "bullet_hell_py", 1280, 720, driver=settings.driver, vsync=settings.vsync
+        )
+        renderer = SDL3GPURenderer(self.ctx, render_scale=settings.render_scale)
+        input = InputState(default_key_bindings())  # noqa: A001
+        self.crt = CRTEffect()
+        self.services = Services(
+            renderer=renderer,
+            input=input,
+            clock=FixedStepClock(),
+            rng=np.random.default_rng(settings.seed),
+            scenes=SceneManager(),
+            post=PostChain([TonemapEffect(), self.crt]),
+            settings=settings,
+        )
+        self.events = EventPump(input)
+        self.overlay = DevOverlay(visible=settings.dev)
+        self.watcher = None
+        if settings.dev:
+            from bullethell.assets.watcher import ShaderWatcher
+
+            self.watcher = ShaderWatcher()
+        self.stats = FrameStats(print_every_second=settings.dev)
+        self.ticks_last_frame = 0
+        print(renderer.describe())
+
+    def start(self, scene_factory) -> None:
+        """Push the first scene (a callable taking ``Services``)."""
+        self.services.scenes.push(scene_factory(self.services))
+        self.services.scenes.apply_pending()
+
+    def _tick(self) -> None:
+        s, input = self.services, self.services.input  # noqa: A001
+        if input.pressed(Action.DEV_OVERLAY):
+            self.overlay.visible = not self.overlay.visible
+        if s.settings.dev:
+            if input.pressed(Action.DEV_CRT):
+                self.crt.enabled = not self.crt.enabled
+            if input.pressed(Action.DEV_GLITCH):
+                self.crt.trigger_glitch()
+        s.scenes.update(input)
+        input.end_tick()
+
+    def run(self, *, frames: int = 0, capture: Path | None = None, on_frame=None) -> None:
+        """Run until quit (or ``frames`` frames). ``on_frame(game, frame)`` is a test/dev hook."""
+        s = self.services
+        renderer, clock, scenes = s.renderer, s.clock, s.scenes
+        capture_at = (frames - 1 if frames else 120) if capture else -1
+        now = time.perf_counter
+        last: float | None = None
+        frame = 0
+        while not s.quit_requested and scenes.top is not None:
+            t_start = now()
+            self.events.poll()
+            if self.events.quit:
+                break
+            if self.watcher is not None:
+                rebuilt = self.watcher.poll(t_start)
+                if rebuilt:
+                    renderer.reload_shaders(rebuilt)
+            t_events = now()
+
+            real_dt = t_start - last if last is not None else 0.0
+            ticks = clock.advance(real_dt)
+            for _ in range(ticks):
+                self._tick()
+            self.ticks_last_frame = ticks
+            t_update = now()
+
+            if on_frame is not None:
+                on_frame(self, frame)
+            s.post.update(real_dt)
+            if frame == capture_at:
+                renderer.capture_next_frame(capture)
+            wait = 0.0
+            if renderer.begin_frame():
+                scenes.render(renderer, clock.alpha)
+                renderer.post_process(s.post)
+                self.overlay.draw(self, t_update)
+                renderer.end_frame()
+                wait = renderer.acquire_wait
+            else:
+                time.sleep(1 / 60)  # minimized: nothing to present, so no vsync to pace us
+            t_render = now()
+
+            if last is not None:  # frame time = start to start, so the first frame has none
+                self.stats.record(
+                    (t_start - last) * 1000.0,
+                    (t_events - t_start) * 1000.0,
+                    (t_update - t_events) * 1000.0,
+                    (t_render - t_update - wait) * 1000.0,
+                    wait * 1000.0,
+                )
+            last = t_start
+            frame += 1
+            if frames and frame >= frames:
+                break
+
+    def close(self) -> None:
+        for scene in reversed(self.services.scenes.scenes):
+            scene.exit()
+        size = self.services.renderer.size
+        self.services.renderer.close()
+        self.ctx.close()
+        print(f"output size {size[0]}x{size[1]} px")
+        print(self.stats.summary())

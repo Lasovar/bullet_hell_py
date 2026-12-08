@@ -25,6 +25,7 @@ class Action(IntEnum):
     DEV_OVERLAY = 10
     DEV_CRT = 11
     DEV_GLITCH = 12
+    QUIT = 13
 
 
 def default_key_bindings() -> dict[int, Action]:
@@ -53,6 +54,7 @@ def default_key_bindings() -> dict[int, Action]:
         sdl3.SDLK_F3: Action.DEV_OVERLAY,
         sdl3.SDLK_F2: Action.DEV_CRT,
         sdl3.SDLK_F4: Action.DEV_GLITCH,
+        sdl3.SDLK_Q: Action.QUIT,
     }
     return {int(k): a for k, a in keys.items()}
 

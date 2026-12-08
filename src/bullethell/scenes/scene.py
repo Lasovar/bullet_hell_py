@@ -32,6 +32,10 @@ class Scene(ABC):
     def exit(self) -> None:  # noqa: B027 - optional hook
         """Called when the scene leaves the stack."""
 
+    def debug_counts(self) -> dict[str, int]:
+        """Pool sizes etc. for the dev overlay (cold path: read a few times a second)."""
+        return {}
+
     @abstractmethod
     def update(self, input: InputState) -> None:
         """Advance one fixed tick."""
