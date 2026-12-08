@@ -33,11 +33,35 @@ class InstanceStream:
     capacity: int
 
 
+RGB = tuple[float, float, float]
+
+
+@dataclass(slots=True, frozen=True)
+class Sky:
+    """A level's backdrop, in linear HDR colours: deep-space colour, a domain-warped nebula,
+    four parallax star layers and, now and then, a distant spiral galaxy."""
+
+    space: RGB = (0.004, 0.0015, 0.02)
+    nebula: tuple[RGB, RGB, RGB] = ((0.09, 0.02, 0.2), (0.02, 0.05, 0.16), (0.45, 0.12, 0.35))
+    nebula_strength: float = 0.3
+    nebula_scale: float = 170.0  # world units per noise feature, on the nebula plane
+    star_brightness: float = 1.0
+    star_tint: RGB = (1.0, 1.0, 1.0)
+    star_tint_amount: float = 0.0
+    galaxy_tint: RGB = (0.55, 0.65, 1.0)
+    galaxy_chance: float = 0.6  # per galaxy slot (one every 450 world units of scroll)
+    seed: float = 0.0  # different star, nebula and galaxy layouts
+
+
 @dataclass(slots=True)
 class BackgroundParams:
-    """M1: a clear colour (linear HDR). M4 adds the procedural starfield/nebula parameters."""
+    """What ``draw_background`` draws: a sky, and how far and how fast the view has flown."""
 
-    clear_color: tuple[float, float, float] = (0.002, 0.0025, 0.006)
+    sky: Sky = field(default_factory=Sky)
+    scroll: float = 0.0  # distance flown (world units); every layer scrolls by it
+    trail: float = 0.0  # star trail length (world units): speed x exposure
+    warp: float = 0.0  # 0..1 during a warp
+    time: float = 0.0  # seconds: twinkle, nebula drift
 
 
 @dataclass(slots=True)
@@ -106,7 +130,9 @@ class Renderer(ABC):
     def set_camera(self, camera: Camera) -> None: ...
 
     @abstractmethod
-    def draw_background(self, params: BackgroundParams) -> None: ...
+    def draw_background(self, params: BackgroundParams) -> None:
+        """Fill the scene behind everything with the procedural sky (seen through the camera
+        set this frame). Without it the scene is cleared to plain dark."""
 
     @abstractmethod
     def set_lighting(self, lighting: Lighting) -> None: ...

@@ -1,13 +1,15 @@
 """SDL GPU implementation of ``Renderer`` (Metal on macOS, Vulkan elsewhere).
 
 Draw calls during the frame only queue work; ``end_frame`` encodes everything into one command
-buffer: one copy pass (every instance stream drawn + UI text), the scene pass into the HDR target,
-the post chain (ping-pong, last effect to the screen), then the UI pass on top.
+buffer: one copy pass (every instance stream drawn + UI text), the scene pass into the HDR target
+(procedural sky, then the lit meshes), game UI text into the scene, the post chain (ping-pong,
+last effect to the screen), then the dev overlay text on top.
 """
 
 from __future__ import annotations
 
 import ctypes
+import math
 import time
 from pathlib import Path
 
@@ -24,19 +26,21 @@ from bullethell.render.renderer import (
     MeshHandle,
     Renderer,
     RenderStats,
+    Sky,
 )
 from bullethell.render.sdl3.buffers import InstanceBuffer, upload_static, upload_texture_r8
 from bullethell.render.sdl3.context import GpuContext, check, null_texture
 from bullethell.render.sdl3.pipelines import PipelineLibrary
 from bullethell.render.sdl3.sdl import sdl3
 from bullethell.render.sdl3.targets import SCENE_FORMAT, RenderTargets
-from bullethell.render.text import TEXT_FLOATS, TextBatch, load_font_atlas
+from bullethell.render.text import TEXT_FLOATS, UI_LINES, TextBatch, load_font_atlas
 from bullethell.render.uniforms import uniform_block
 
 _F2 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2
 _F3 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3
 MAX_POST_INPUTS = 4  # textures one post pass may sample
 HUD_GAIN = 1.35  # game UI text is lifted a little so the tonemap shoulder leaves it at full colour
+NEBULA_DIVISOR = 4  # the sky's nebula renders at 1/4 of the scene size per axis
 _F4 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4
 
 
@@ -70,7 +74,8 @@ class SDL3GPURenderer(Renderer):
         self._chain: PostChain | None = None
         self._camera: Camera | None = None
         self._camera_key: tuple | None = None
-        self._clear = BackgroundParams().clear_color
+        self._clear = Sky().space
+        self._background = False  # draw_background called this frame
         self._start = time.perf_counter()
         self._capture_path: Path | None = None
         self.acquire_wait = 0.0  # seconds blocked acquiring the swapchain last frame
@@ -88,12 +93,26 @@ class SDL3GPURenderer(Renderer):
             ("counts", 4),
         )
         self.set_lighting(Lighting())
+        self._sky = uniform_block(  # background.frag cbuffer Background
+            ("inv_view_proj", 16),
+            ("eye", 4),
+            ("motion", 4),
+            ("space", 4),
+            ("nebula_a", 4),
+            ("nebula_b", 4),
+            ("nebula_c", 4),
+            ("galaxy", 4),
+            ("stars", 4),
+        )
         # lit.frag cbuffer Clip: world-space rect; min > max means "no clipping".
         self._clip_off = np.array([1.0, 1.0, -1.0, -1.0], dtype=np.float32)
         self._clip_rect = self._clip_off.copy()
         self._screen_uniforms = np.zeros(4, dtype=np.float32)  # text.vert cbuffer Screen
 
         self.pipelines.add("lit_instanced", "lit.vert", "lit.frag", self._describe_lit)
+        self.pipelines.add(
+            "background", "fullscreen.vert", "background.frag", self._describe_background
+        )
         self.pipelines.add(
             "text",
             "text.vert",
@@ -132,6 +151,10 @@ class SDL3GPURenderer(Renderer):
         self._hud_target = sdl3.SDL_GPUColorTargetInfo(  # the scene image, kept (no cycling)
             load_op=sdl3.SDL_GPU_LOADOP_LOAD, store_op=sdl3.SDL_GPU_STOREOP_STORE
         )
+        self._nebula_target = sdl3.SDL_GPUColorTargetInfo(
+            load_op=sdl3.SDL_GPU_LOADOP_DONT_CARE, store_op=sdl3.SDL_GPU_STOREOP_STORE, cycle=True
+        )
+        self._nebula_sampler = sdl3.SDL_GPUTextureSamplerBinding(sampler=self.linear_sampler)
         self._post_samplers = (sdl3.SDL_GPUTextureSamplerBinding * MAX_POST_INPUTS)(
             *(
                 sdl3.SDL_GPUTextureSamplerBinding(sampler=self.linear_sampler)
@@ -156,6 +179,8 @@ class SDL3GPURenderer(Renderer):
                 "_post_target",
                 "_ui_target",
                 "_hud_target",
+                "_nebula_target",
+                "_nebula_sampler",
                 "_font_sampler",
                 "_index_binding",
                 "_text_binding",
@@ -165,6 +190,7 @@ class SDL3GPURenderer(Renderer):
         }
         self._frame_uniforms_ptr = self._frame_uniforms.ctypes.data
         self._lighting_ptr = self._lighting.ctypes.data
+        self._sky_ptr = self._sky.ctypes.data
         self._clip_ptrs = (self._clip_off.ctypes.data, self._clip_rect.ctypes.data)
         self._screen_uniforms_ptr = self._screen_uniforms.ctypes.data
 
@@ -218,6 +244,24 @@ class SDL3GPURenderer(Renderer):
                 compare_op=sdl3.SDL_GPU_COMPAREOP_LESS,
                 enable_depth_test=True,
                 enable_depth_write=True,
+            ),
+            target_info=sdl3.SDL_GPUGraphicsPipelineTargetInfo(
+                color_target_descriptions=_color_targets(SCENE_FORMAT),
+                num_color_targets=1,
+                depth_stencil_format=self.targets.depth_format,
+                has_depth_stencil_target=True,
+            ),
+        )
+
+    def _describe_background(self, vs, fs) -> sdl3.SDL_GPUGraphicsPipelineCreateInfo:
+        # Full-screen triangle in the scene pass: behind everything, no depth test or write.
+        return sdl3.SDL_GPUGraphicsPipelineCreateInfo(
+            vertex_shader=vs,
+            fragment_shader=fs,
+            primitive_type=sdl3.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
+            rasterizer_state=sdl3.SDL_GPURasterizerState(cull_mode=sdl3.SDL_GPU_CULLMODE_NONE),
+            depth_stencil_state=sdl3.SDL_GPUDepthStencilState(
+                enable_depth_test=False, enable_depth_write=False
             ),
             target_info=sdl3.SDL_GPUGraphicsPipelineTargetInfo(
                 color_target_descriptions=_color_targets(SCENE_FORMAT),
@@ -321,13 +365,25 @@ class SDL3GPURenderer(Renderer):
         self._text.clear()
         self._hud_text.clear()
         self._chain = None
+        self._background = False
         return not (sdl3.SDL_GetWindowFlags(self.ctx.window) & sdl3.SDL_WINDOW_MINIMIZED)
 
     def set_camera(self, camera: Camera) -> None:
         self._camera = camera
 
     def draw_background(self, params: BackgroundParams) -> None:
-        self._clear = params.clear_color
+        sky, block = params.sky, self._sky
+        self._clear = sky.space
+        self._background = True
+        block["eye"][3] = params.time
+        block["motion"][:3] = params.scroll, params.trail, params.warp
+        block["space"] = (*sky.space, sky.star_brightness)
+        (a, b, c) = sky.nebula
+        block["nebula_a"] = (*a, sky.nebula_strength)
+        block["nebula_b"] = (*b, sky.nebula_scale)
+        block["nebula_c"] = (*c, sky.seed)
+        block["galaxy"] = (*sky.galaxy_tint, sky.galaxy_chance)
+        block["stars"] = (*sky.star_tint, sky.star_tint_amount)
 
     def set_lighting(self, lighting: Lighting) -> None:
         block = self._lighting
@@ -387,8 +443,13 @@ class SDL3GPURenderer(Renderer):
             return
         key = (cam.distance, cam.tilt_deg, cam.fov_deg, *cam.target.tolist(), aspect)
         if key != self._camera_key:
-            self._frame_uniforms["view_proj"][:] = cam.view_proj(aspect).reshape(4, 4)
+            view_proj = cam.view_proj(aspect)
+            self._frame_uniforms["view_proj"][:] = view_proj.reshape(4, 4)
             self._lighting["eye"][:3] = cam.eye
+            sky = self._sky
+            sky["inv_view_proj"][:] = np.linalg.inv(view_proj.astype(np.float64))
+            sky["eye"][:3] = cam.eye
+            sky["motion"][3] = 2.0 * math.tan(math.radians(cam.fov_deg) / 2.0) / UI_LINES
             self._camera_key = key
 
     def end_frame(self) -> None:
@@ -437,13 +498,24 @@ class SDL3GPURenderer(Renderer):
         capture = self._begin_capture(out_w, out_h) if self._capture_path else None
         final = capture if capture is not None else self._swap
 
-        # 3. Scene pass: background clear + one instanced draw per (mesh, stream).
+        # 3a. Sky pass 1: the nebula at low resolution (sampled by the sky in the scene pass).
+        sky = self._background and self._camera is not None
+        if sky:
+            self._draw_nebula(cmd, scene_w, scene_h)
+
+        # 3. Scene pass: the sky (or a plain clear), then one instanced draw per (mesh, stream).
         clear = self._scene_target.clear_color
         clear.r, clear.g, clear.b, clear.a = (*self._clear, 1.0)
         scene = sdl3.SDL_BeginGPURenderPass(
             cmd, self._refs["_scene_target"], 1, self._refs["_depth_target"]
         )
         stats.render_passes += 1
+        if sky:
+            sdl3.SDL_BindGPUGraphicsPipeline(scene, self.pipelines.get("background"))
+            sdl3.SDL_BindGPUFragmentSamplers(scene, 0, self._refs["_nebula_sampler"], 1)
+            sdl3.SDL_PushGPUFragmentUniformData(cmd, 0, self._sky_ptr, self._sky.nbytes)
+            sdl3.SDL_DrawGPUPrimitives(scene, 3, 1, 0, 0)
+            stats.draw_calls += 1
         if self._draws:
             sdl3.SDL_BindGPUGraphicsPipeline(scene, self.pipelines.get("lit_instanced"))
             sdl3.SDL_PushGPUVertexUniformData(
@@ -511,6 +583,19 @@ class SDL3GPURenderer(Renderer):
             self._finish_capture(cmd, capture, out_w, out_h)
         else:
             check(sdl3.SDL_SubmitGPUCommandBuffer(cmd), "SDL_SubmitGPUCommandBuffer")
+
+    def _draw_nebula(self, cmd, scene_w: int, scene_h: int) -> None:
+        width = max(1, -(-scene_w // NEBULA_DIVISOR))
+        height = max(1, -(-scene_h // NEBULA_DIVISOR))
+        texture = self.targets.post_texture("sky:nebula", width, height)
+        self._nebula_target.texture = self._nebula_sampler.texture = texture
+        rp = sdl3.SDL_BeginGPURenderPass(cmd, self._refs["_nebula_target"], 1, None)
+        sdl3.SDL_BindGPUGraphicsPipeline(rp, self._post_pipeline("nebula.frag", SCENE_FORMAT))
+        sdl3.SDL_PushGPUFragmentUniformData(cmd, 0, self._sky_ptr, self._sky.nbytes)
+        sdl3.SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0)
+        sdl3.SDL_EndGPURenderPass(rp)
+        self.stats.render_passes += 1
+        self.stats.draw_calls += 1
 
     def _post_chain(self, cmd, final, scene: tuple[int, int], output: tuple[int, int]) -> None:
         """Run every pass of every active effect. Each pass renders into its own cached target

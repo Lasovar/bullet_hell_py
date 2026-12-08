@@ -184,7 +184,7 @@ class SandboxScene(Scene):
 
         self.camera = Camera()
         # Deep saturated indigo; M4 replaces the flat clear with the starfield/nebula.
-        self.background = BackgroundParams(clear_color=(0.004, 0.0015, 0.02))
+        self.background = BackgroundParams()
         self.lighting = Lighting(point_count=3)
         lights = self.lighting.point_lights
         lights[0, 3:] = (9.0, 1.0, 0.45, 0.12, 2.5)  # player engine: radius, orange, intensity
@@ -217,6 +217,8 @@ class SandboxScene(Scene):
 
         renderer.set_camera(self.camera)
         renderer.set_lighting(self.lighting)
+        self.background.time = t
+        self.background.scroll = t * 8.0  # cruising
         renderer.draw_background(self.background)
         renderer.draw_instances(self.orb_mesh, self.orb_stream, self.orbs.count)
         renderer.draw_instances(self.drone_mesh, self.drone_stream, self.drones.count)

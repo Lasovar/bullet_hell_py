@@ -39,8 +39,16 @@
     }
   },
   "shaders": {
+    "background.frag": {
+      "hash": "49327744f95944e476a72ff43eee65ea225426aa34bc2661ac97f0d0c37fb9c5",
+      "outputs": [
+        "build/shaders/background.frag.spv",
+        "build/shaders/background.frag.msl",
+        "build/shaders/background.frag.json"
+      ]
+    },
     "blur.frag": {
-      "hash": "e866fea528e55ee7be0d202baa131336bf44eb59374d2299126fb9627da13d0e",
+      "hash": "225193f644c2ee28f3a5d860f220b38d145ebe9957715ed57628dd929bb7aecd",
       "outputs": [
         "build/shaders/blur.frag.spv",
         "build/shaders/blur.frag.msl",
@@ -48,7 +56,7 @@
       ]
     },
     "crt.frag": {
-      "hash": "a90bbdf9b815311a73a9f44e7fafe5559a2ddb1747c1c00c3c2c06b842c363e7",
+      "hash": "1e0329a34f8366945c737839d404ff14279bbbaf2a0bb2b59de6fe911cb65d67",
       "outputs": [
         "build/shaders/crt.frag.spv",
         "build/shaders/crt.frag.msl",
@@ -56,7 +64,7 @@
       ]
     },
     "crt_signal.frag": {
-      "hash": "395875902e49f70ccc82784d7e76406bca88a436340f0381e6c1f9575178d0df",
+      "hash": "adbecc54bdb72cde709ba4a1ec10f2e4c39335ba78e91a324de2980d8ff77448",
       "outputs": [
         "build/shaders/crt_signal.frag.spv",
         "build/shaders/crt_signal.frag.msl",
@@ -64,7 +72,7 @@
       ]
     },
     "fullscreen.vert": {
-      "hash": "7d3a8a21366a7b9e0f68e5ea2a2291d6fb3dcf19fe6070f19e3c20f9d54c24ba",
+      "hash": "84924ce97742f2d0fd7d29aedd8fd7e47674da0b1fcf520b821ce3562ae04e82",
       "outputs": [
         "build/shaders/fullscreen.vert.spv",
         "build/shaders/fullscreen.vert.msl",
@@ -72,7 +80,7 @@
       ]
     },
     "lit.frag": {
-      "hash": "6af4c9c88cc02500e323d8734fc803062dccd3b9a1cdf9f65ff92af8f55ead96",
+      "hash": "c674998e29b9b99f7e364afd7ff612a2f4d179ab2b8e283d59c4904cadd608f9",
       "outputs": [
         "build/shaders/lit.frag.spv",
         "build/shaders/lit.frag.msl",
@@ -80,15 +88,23 @@
       ]
     },
     "lit.vert": {
-      "hash": "72d9e8a70bc2bbabba5cb2401bea882961e263f1efb72cd0912f966f1fa6bd35",
+      "hash": "ec91791b5db90ad60143d29dca1d6c825e790c2c95ba7a39956662f2f863f92f",
       "outputs": [
         "build/shaders/lit.vert.spv",
         "build/shaders/lit.vert.msl",
         "build/shaders/lit.vert.json"
       ]
     },
+    "nebula.frag": {
+      "hash": "5eaa081174c57f5e07596a2c0b40bffcca5620c2f61f63b8db973bab10208b5e",
+      "outputs": [
+        "build/shaders/nebula.frag.spv",
+        "build/shaders/nebula.frag.msl",
+        "build/shaders/nebula.frag.json"
+      ]
+    },
     "text.frag": {
-      "hash": "9e14b8d8d78e37f27bbe016ab4f70339a5046e51581eb02112dc0e3d02146cd7",
+      "hash": "978a88ae5815d0231cdb46ab5ac4fad9c4b20508f5397161837cb58eb3fa86c8",
       "outputs": [
         "build/shaders/text.frag.spv",
         "build/shaders/text.frag.msl",
@@ -96,7 +112,7 @@
       ]
     },
     "text.vert": {
-      "hash": "821d36b9b0b6ea7fd2d79b69ad899b6704cee277ea65a1189982a9f41a5c5f5f",
+      "hash": "f8cbcc486af924793fecc03df6286aeab4bdc69ecefdb9eabb4df0f5374d36d1",
       "outputs": [
         "build/shaders/text.vert.spv",
         "build/shaders/text.vert.msl",
@@ -104,7 +120,7 @@
       ]
     },
     "tonemap.frag": {
-      "hash": "7990a453f60e7fecbc025a44d9e336d37c3dd0b1a2d7fc7eaf7f936afbc83a1d",
+      "hash": "5e4dfe2aed1632983f7dab2cfce616be942eec14aa5c370a2afd39e8889c1407",
       "outputs": [
         "build/shaders/tonemap.frag.spv",
         "build/shaders/tonemap.frag.msl",

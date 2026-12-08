@@ -9,11 +9,14 @@ from bullethell.core.clock import FixedStepClock
 from bullethell.core.input import Action, InputState
 from bullethell.game import Services, Settings
 from bullethell.gameplay.styles import PINK_ORB
+from bullethell.gameplay.warp import Warp
 from bullethell.render.post.effect import PostChain
+from bullethell.render.post.tonemap import TonemapEffect
 from bullethell.render.renderer import InstanceStream, MeshHandle, Renderer, RenderStats
 from bullethell.scenes.game import GameScene
 from bullethell.scenes.game_over import GameOverScene
 from bullethell.scenes.scene import SceneManager
+from bullethell.scenes.skies import SKIES
 
 
 class FakeRenderer(Renderer):
@@ -27,6 +30,7 @@ class FakeRenderer(Renderer):
         self.draws: list[tuple[int, int, int, int, bool]] = []
         self.clip: tuple | None = None
         self.text: list[str] = []
+        self.backgrounds: list[tuple] = []
 
     def create_mesh(self, vertices, indices) -> MeshHandle:
         self.meshes += 1
@@ -50,7 +54,9 @@ class FakeRenderer(Renderer):
         return True
 
     def set_camera(self, camera) -> None: ...
-    def draw_background(self, params) -> None: ...
+    def draw_background(self, params) -> None:
+        self.backgrounds.append((params.sky, params.scroll, params.trail, params.warp))
+
     def set_lighting(self, lighting) -> None: ...
 
     def set_clip_rect(self, rect) -> None:
@@ -82,7 +88,7 @@ class FakeRenderer(Renderer):
     def close(self) -> None: ...
 
 
-def make_services(renderer: FakeRenderer) -> Services:
+def make_services(renderer: FakeRenderer, post: PostChain | None = None) -> Services:
     return Services(
         renderer=renderer,
         meshes=MeshLibrary(renderer),
@@ -90,7 +96,7 @@ def make_services(renderer: FakeRenderer) -> Services:
         clock=FixedStepClock(),
         rng=np.random.default_rng(0),
         scenes=SceneManager(),
-        post=PostChain([]),
+        post=post or PostChain([]),
         settings=Settings(),
     )
 
@@ -139,3 +145,25 @@ def test_game_over_then_retry_starts_a_fresh_run_and_frees_old_streams() -> None
     scenes.update(confirm)
     assert scenes.top is scene and scene.world is not world and scene.world.tick == 0
     assert old_streams.isdisjoint(renderer.streams) and old_streams <= set(renderer.released)
+
+
+def test_the_sky_scrolls_streaks_and_switches_under_the_warp_flash() -> None:
+    renderer = FakeRenderer()
+    tonemap = TonemapEffect()
+    services = make_services(renderer, PostChain([tonemap]))
+    scene = GameScene(services, "warp")
+    services.scenes.push(scene)
+    services.scenes.apply_pending()
+    frames = []
+    for _ in range(150 + Warp.DURATION + 5):  # cruise, then a whole warp to level 2
+        services.scenes.update(services.input)
+        renderer.begin_frame()
+        services.scenes.render(renderer, 0.5)
+        frames.append((*renderer.backgrounds[-1], tonemap.flash))
+    scrolls = [f[1] for f in frames]
+    assert scrolls == sorted(scrolls) and scrolls[-1] > scrolls[0]
+    assert frames[0][0] == SKIES["violet"] and frames[-1][0] == SKIES["ember"]
+    switch = next(i for i, f in enumerate(frames) if f[0] == SKIES["ember"])
+    assert frames[switch][4] > 0.9  # hidden by the flash
+    assert max(f[2] for f in frames) > 20 * frames[0][2]  # trails stretch into streaks
+    assert max(f[3] for f in frames) == 1.0 and frames[-1][3] == 0.0

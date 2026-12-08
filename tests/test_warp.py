@@ -85,3 +85,9 @@ def test_campaign_warps_through_every_level_and_loops(monkeypatch: pytest.Monkey
             seen.append((world.loop, world.level))
     assert seen[:3] == [(0, 0), (0, 1), (1, 0)]
     assert world.score >= 2 * levels.CLEAR_BONUS
+
+
+def test_every_level_names_a_known_sky() -> None:
+    from bullethell.scenes.skies import SKIES
+
+    assert all(level.sky in SKIES for level in LEVELS)

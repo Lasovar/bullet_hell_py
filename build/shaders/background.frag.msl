@@ -1,0 +1,223 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+#pragma clang diagnostic ignored "-Wmissing-braces"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+template<typename T, size_t Num>
+struct spvUnsafeArray
+{
+    T elements[Num ? Num : 1];
+    
+    thread T& operator [] (size_t pos) thread
+    {
+        return elements[pos];
+    }
+    constexpr const thread T& operator [] (size_t pos) const thread
+    {
+        return elements[pos];
+    }
+    
+    device T& operator [] (size_t pos) device
+    {
+        return elements[pos];
+    }
+    constexpr const device T& operator [] (size_t pos) const device
+    {
+        return elements[pos];
+    }
+    
+    constexpr const constant T& operator [] (size_t pos) const constant
+    {
+        return elements[pos];
+    }
+    
+    threadgroup T& operator [] (size_t pos) threadgroup
+    {
+        return elements[pos];
+    }
+    constexpr const threadgroup T& operator [] (size_t pos) const threadgroup
+    {
+        return elements[pos];
+    }
+};
+
+struct type_Background
+{
+    float4x4 inv_view_proj;
+    float4 eye;
+    float4 motion;
+    float4 space;
+    float4 nebula_a;
+    float4 nebula_b;
+    float4 nebula_c;
+    float4 galaxy;
+    float4 stars;
+};
+
+constant spvUnsafeArray<float4, 4> _132 = spvUnsafeArray<float4, 4>({ float4(25.0, 3.2000000476837158203125, 0.1599999964237213134765625, 1.0), float4(70.0, 4.400000095367431640625, 0.2800000011920928955078125, 0.75), float4(160.0, 6.599999904632568359375, 0.4199999868869781494140625, 0.550000011920928955078125), float4(360.0, 14.5, 0.60000002384185791015625, 0.4199999868869781494140625) });
+
+struct main0_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+};
+
+struct main0_in
+{
+    float2 in_var_TEXCOORD0 [[user(locn0)]];
+};
+
+fragment main0_out main0(main0_in in [[stage_in]], constant type_Background& Background [[buffer(0)]], texture2d<float> nebula_tex [[texture(0)]], sampler nebula_smp [[sampler(0)]])
+{
+    main0_out out = {};
+    float4 _145 = float4((in.in_var_TEXCOORD0.x * 2.0) - 1.0, 1.0 - (in.in_var_TEXCOORD0.y * 2.0), 1.0, 1.0) * Background.inv_view_proj;
+    float3 _154 = fast::normalize((_145.xyz / float3(_145.w)) - Background.eye.xyz);
+    float3 _165 = Background.space.xyz + nebula_tex.sample(nebula_smp, in.in_var_TEXCOORD0, level(0.0)).xyz;
+    float3 _402;
+    if (Background.galaxy.w > 0.0)
+    {
+        float _178 = (Background.eye.z + 560.0) / precise::max(-_154.z, 9.9999997473787516355514526367188e-05);
+        float2 _182 = Background.eye.xy + (_154.xy * _178);
+        float _187 = _182.y + Background.motion.x;
+        float3 _397;
+        do
+        {
+            float _194 = floor((_187 * 0.002222222276031970977783203125) + 0.5);
+            float _199 = (_194 * 7.309999942779541015625) + (Background.nebula_c.w * 3.2999999523162841796875);
+            float _201 = fract(_199 * 0.103100001811981201171875);
+            float _203 = _201 * (_201 + 33.3300018310546875);
+            if (fract(_203 * (_203 + _203)) >= Background.galaxy.w)
+            {
+                _397 = float3(0.0);
+                break;
+            }
+            float _212 = fract((_199 + 1.10000002384185791015625) * 0.103100001811981201171875);
+            float _214 = _212 * (_212 + 33.3300018310546875);
+            float _222 = fract((_199 + 2.2000000476837158203125) * 0.103100001811981201171875);
+            float _224 = _222 * (_222 + 33.3300018310546875);
+            float _235 = fract((_199 + 3.2999999523162841796875) * 0.103100001811981201171875);
+            float _237 = _235 * (_235 + 33.3300018310546875);
+            float _245 = fract((_199 + 4.400000095367431640625) * 0.103100001811981201171875);
+            float _247 = _245 * (_245 + 33.3300018310546875);
+            float _251 = fract(_247 * (_247 + _247)) * 6.283185482025146484375;
+            float _254 = fract((_199 + 5.5) * 0.103100001811981201171875);
+            float _256 = _254 * (_254 + 33.3300018310546875);
+            float2 _262 = float3(_182.x, _187, _178).xy - float2((fract(_214 * (_214 + _214)) - 0.5) * 360.0, (_194 + ((fract(_224 * (_224 + _224)) - 0.5) * 0.300000011920928955078125)) * 450.0);
+            float _263 = cos(_251);
+            float _264 = sin(_251);
+            float _265 = _262.x;
+            float _267 = _262.y;
+            float2 _277 = float2((_263 * _265) + (_264 * _267), (((-_264) * _265) + (_263 * _267)) / (0.3499999940395355224609375 + (0.449999988079071044921875 * fract(_256 * (_256 + _256))))) / float2(55.0 + (45.0 * fract(_237 * (_237 + _237))));
+            float _278 = length(_277);
+            if (_278 > 1.60000002384185791015625)
+            {
+                _397 = float3(0.0);
+                break;
+            }
+            float _296 = 0.5 + (0.5 * cos((2.0 * (precise::atan2(_277.y, _277.x) - (2.400000095367431640625 * log(precise::max(_278, 0.001000000047497451305389404296875))))) - (Background.eye.w * 0.02999999932944774627685546875)));
+            float2 _299 = (_277 * 9.0) + float2(_199);
+            float2 _300 = floor(_299);
+            float2 _301 = fract(_299);
+            float2 _305 = (_301 * _301) * (float2(3.0) - (_301 * 2.0));
+            float3 _308 = fract(_300.xyx * 0.103100001811981201171875);
+            float3 _313 = _308 + float3(dot(_308, _308.yzx + float3(33.3300018310546875)));
+            float3 _323 = fract((_300 + float2(1.0, 0.0)).xyx * 0.103100001811981201171875);
+            float3 _328 = _323 + float3(dot(_323, _323.yzx + float3(33.3300018310546875)));
+            float3 _338 = fract((_300 + float2(0.0, 1.0)).xyx * 0.103100001811981201171875);
+            float3 _343 = _338 + float3(dot(_338, _338.yzx + float3(33.3300018310546875)));
+            float3 _353 = fract((_300 + float2(1.0)).xyx * 0.103100001811981201171875);
+            float3 _358 = _353 + float3(dot(_353, _353.yzx + float3(33.3300018310546875)));
+            float _365 = _305.x;
+            _397 = (mix(Background.galaxy.xyz, float3(1.0, 0.86000001430511474609375, 0.660000026226043701171875), float3(fast::clamp(exp((-5.0) * _278), 0.0, 1.0))) * ((0.319999992847442626953125 * ((exp((-3.2000000476837158203125) * _278) * (0.20000000298023223876953125 + (((0.800000011920928955078125 * _296) * _296) * _296))) * (0.550000011920928955078125 + (0.449999988079071044921875 * mix(mix(fract((_313.x + _313.y) * _313.z), fract((_328.x + _328.y) * _328.z), _365), mix(fract((_343.x + _343.y) * _343.z), fract((_358.x + _358.y) * _358.z), _365), _305.y))))) + (0.89999997615814208984375 * exp(((-_278) * _278) * 45.0)))) * smoothstep(1.60000002384185791015625, 0.800000011920928955078125, _278);
+            break;
+        } while(false);
+        _402 = _165 + (_397 * (1.0 - (0.5 * Background.motion.z)));
+    }
+    else
+    {
+        _402 = _165;
+    }
+    float3 _404;
+    _404 = float3(0.0);
+    float3 _405;
+    for (int _407 = 0; _407 < 4; _404 = _405, _407++)
+    {
+        float _414 = float(_407);
+        float _419 = _154.z;
+        float _422 = (Background.eye.z + _132[_407].x) / precise::max(-_419, 9.9999997473787516355514526367188e-05);
+        float2 _426 = Background.eye.xy + (_154.xy * _422);
+        float _427 = _426.x;
+        float _431 = _426.y + Background.motion.x;
+        float2 _433 = float3(_427, _431, _422).xy;
+        float _437 = _422 * Background.motion.w;
+        float _438 = abs(_419);
+        float _442 = floor(_427 / _132[_407].y);
+        float _444 = floor(_431 / _132[_407].y);
+        int _451 = min((int(_444 - floor((_431 - Background.motion.y) / _132[_407].y)) + 1), 12);
+        float _455 = rsqrt(1.0 + ((0.02500000037252902984619140625 * Background.motion.y) / _437));
+        float2 _461 = (float2(_442, _444) * 0.12999999523162841796875) + float2(_414 * 7.69999980926513671875);
+        float2 _462 = floor(_461);
+        float2 _463 = fract(_461);
+        float2 _467 = (_463 * _463) * (float2(3.0) - (_463 * 2.0));
+        float3 _470 = fract(_462.xyx * 0.103100001811981201171875);
+        float3 _475 = _470 + float3(dot(_470, _470.yzx + float3(33.3300018310546875)));
+        float3 _485 = fract((_462 + float2(1.0, 0.0)).xyx * 0.103100001811981201171875);
+        float3 _490 = _485 + float3(dot(_485, _485.yzx + float3(33.3300018310546875)));
+        float3 _500 = fract((_462 + float2(0.0, 1.0)).xyx * 0.103100001811981201171875);
+        float3 _505 = _500 + float3(dot(_500, _500.yzx + float3(33.3300018310546875)));
+        float3 _515 = fract((_462 + float2(1.0)).xyx * 0.103100001811981201171875);
+        float3 _520 = _515 + float3(dot(_515, _515.yzx + float3(33.3300018310546875)));
+        float _527 = _467.x;
+        float _535 = _132[_407].z * fast::clamp(0.25 + (1.2999999523162841796875 * mix(mix(fract((_475.x + _475.y) * _475.z), fract((_490.x + _490.y) * _490.z), _527), mix(fract((_505.x + _505.y) * _505.z), fract((_520.x + _520.y) * _520.z), _527), _467.y)), 0.0, 1.0);
+        float3 _537;
+        _537 = float3(0.0);
+        float3 _538;
+        for (int _540 = 0; _540 < _451; _537 = _538, _540++)
+        {
+            float2 _547 = float2(_442, _444 - float(_540));
+            float2 _555 = (_547 + float2(_414 * 131.0)) + float2(Background.nebula_c.w * 17.0);
+            float3 _558 = fract(_555.xyx * 0.103100001811981201171875);
+            float3 _563 = _558 + float3(dot(_558, _558.yzx + float3(33.3300018310546875)));
+            float _569 = fract((_563.x + _563.y) * _563.z);
+            if (_569 >= _535)
+            {
+                _538 = _537;
+                continue;
+            }
+            float3 _577 = fract((_555 + float2(17.3099994659423828125)).xyx * 0.103100001811981201171875);
+            float3 _582 = _577 + float3(dot(_577, _577.yzx + float3(33.3300018310546875)));
+            float _588 = fract((_582.x + _582.y) * _582.z);
+            float3 _592 = fract((_555 + float2(41.970001220703125)).xyx * 0.103100001811981201171875);
+            float3 _597 = _592 + float3(dot(_592, _592.yzx + float3(33.3300018310546875)));
+            float _603 = fract((_597.x + _597.y) * _597.z);
+            float2 _608 = ((_547 + float2(0.20000000298023223876953125)) + (float2(_588, _603) * 0.60000002384185791015625)) * _132[_407].y;
+            float _609 = 1.0 - (_569 / _535);
+            float _615 = 0.300000011920928955078125 + (0.25 * powr(_609, 4.0));
+            float _616 = _608.y;
+            float _618 = fast::clamp(_431 - _616, 0.0, Background.motion.y);
+            float2 _624 = (_433 - float2(_608.x, _616 + _618)) / float2(_437);
+            _624.y = _624.y * _438;
+            float _630 = ((3.0 * _615) * _437) / _438;
+            float _633 = 1.0 - (_618 / (Background.motion.y + _630));
+            float3 _659 = fract((_555 + float2(73.12999725341796875)).xyx * 0.103100001811981201171875);
+            float3 _664 = _659 + float3(dot(_659, _659.yzx + float3(33.3300018310546875)));
+            float _670 = fract((_664.x + _664.y) * _664.z);
+            float3 _682;
+            if (_670 < 0.5)
+            {
+                _682 = mix(float3(0.62000000476837158203125, 0.7400000095367431640625, 1.0), float3(1.0, 0.959999978542327880859375, 0.920000016689300537109375), float3(_670 * 2.0));
+            }
+            else
+            {
+                _682 = mix(float3(1.0, 0.959999978542327880859375, 0.920000016689300537109375), float3(1.0, 0.7799999713897705078125, 0.519999980926513671875), float3((_670 * 2.0) - 1.0));
+            }
+            _538 = _537 + (mix(mix(_682, Background.stars.xyz, float3(Background.stars.w)), float3(0.550000011920928955078125, 0.699999988079071044921875, 1.0), float3(0.60000002384185791015625 * Background.motion.z)) * ((((0.02999999932944774627685546875 + (0.800000011920928955078125 * powr(_609, 9.0))) * (1.0 + ((0.3499999940395355224609375 * sin((Background.eye.w * (1.2999999523162841796875 + (3.0 * _588))) + (_603 * 40.0))) * step(0.60000002384185791015625, _603)))) * (_633 * (_633 * mix(1.0, _455, fast::clamp(_618 / _630, 0.0, 1.0))))) * exp(((-0.5) * dot(_624, _624)) / (_615 * _615))));
+        }
+        _405 = _404 + (_537 * _132[_407].w);
+    }
+    out.out_var_SV_Target0 = float4(_402 + (_404 * (Background.space.w * (1.0 + (0.800000011920928955078125 * Background.motion.z)))), 1.0);
+    return out;
+}
+

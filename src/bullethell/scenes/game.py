@@ -8,6 +8,7 @@ from bullethell.core.input import Action, InputState
 from bullethell.gameplay.levels import STAGES
 from bullethell.gameplay.world import World
 from bullethell.render.post.crt import CRTEffect
+from bullethell.render.post.tonemap import TonemapEffect
 from bullethell.render.renderer import Renderer
 from bullethell.render.text import GLYPH_PX, ui_pixel
 from bullethell.scenes.game_over import GameOverScene
@@ -63,6 +64,10 @@ class GameScene(Scene):
         if self.services.scenes.top is not self:
             alpha = 1.0  # paused / game over: hold the last tick
         self.view.render(renderer, alpha)
+        try:
+            self.services.post.get(TonemapEffect).flash = self.view.flash
+        except KeyError:
+            pass
         self._draw_hud(renderer)
 
     def _draw_hud(self, renderer: Renderer) -> None:
@@ -75,7 +80,8 @@ class GameScene(Scene):
         y = 4.0 * u
         left = [("SCORE ", LABEL), (f"{world.score:09d}", VALUE), ("  GRAZE ", LABEL),
                 (f"{world.grazes}", VALUE)]  # fmt: skip
-        right = [("STAGE ", LABEL), (f"1-{world.loop + 1}", VALUE), ("  LIVES ", LABEL),
+        stage = f"{world.loop + 1}-{world.level + 1}"
+        right = [("STAGE ", LABEL), (stage, VALUE), ("  LIVES ", LABEL),
                  (f"{world.player.lives}", VALUE)]  # fmt: skip
         self._draw_runs(renderer, left, 12.0 * u, y, glyph)
         right_width = sum(len(text) for text, _ in right) * glyph

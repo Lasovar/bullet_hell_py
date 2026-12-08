@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from bullethell.assets.meshes import MeshLibrary
+from bullethell.gameplay.levels import LEVELS
 from bullethell.gameplay.pools import BulletPool
 from bullethell.gameplay.styles import BULLET_Z
 from bullethell.gameplay.world import World
@@ -26,6 +27,7 @@ from bullethell.render.instance import (
     new_instances,
 )
 from bullethell.render.renderer import BackgroundParams, InstanceStream, Lighting, Renderer
+from bullethell.scenes.skies import SKIES
 
 ENEMY_ROWS = 64  # per enemy mesh
 RAIL_VOXEL = 0.3
@@ -37,6 +39,7 @@ CORE_COLOR = (1.0, 0.08, 0.22)  # hot red: stands out on the pale hull and from 
 #: Engine exhausts in ship space (world units): back face of the two engine pods.
 ENGINES = np.array([[-0.6, -2.55, -0.15], [0.6, -2.55, -0.15]])
 FLAME_VOXELS = 9  # length of the flame mesh ("shot"), voxels
+TRAIL_EXPOSURE = 1.0 / 30.0  # seconds of motion a star's trail shows
 
 
 def rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:
@@ -94,7 +97,8 @@ class WorldView:
 
         self.camera = Camera()
         self._aspect = 0.0
-        self.background = BackgroundParams(clear_color=(0.004, 0.0015, 0.02))
+        self.background = BackgroundParams()
+        self.flash = 0.0  # warp flash this frame (the scene hands it to the post chain)
         self.lighting = Lighting(point_count=1)
         self.lighting.point_lights[0, 3:] = (9.0, 1.0, 0.45, 0.12, 2.5)  # player engine
 
@@ -122,6 +126,7 @@ class WorldView:
         width, height = renderer.size
         self.fit_camera(width / max(height, 1))
         renderer.set_camera(self.camera)
+        self._update_background(alpha)
         pose = world.player.pose(alpha)
         x, y, thrust = pose[0], pose[1], pose[5]
         flicker = math.sin((world.tick + alpha) / 60.0 * 23.0)
@@ -140,6 +145,18 @@ class WorldView:
         self._draw_player(renderer, pose, flicker, alpha)
         self._draw_pool(renderer, world.shots, self.shot_stream, alpha)
         self._draw_pool(renderer, world.bullets, self.bullet_stream, alpha)
+
+    def _update_background(self, alpha: float) -> None:
+        """Sky of the current level, scrolled by the distance flown; star trails and the flash
+        follow the warp. Evaluated at the rendered moment between the last two ticks."""
+        world, bg = self.world, self.background
+        t = world.tick - 1 + alpha
+        bg.sky = SKIES[LEVELS[world.level].sky]
+        bg.scroll = world.prev_distance + (world.distance - world.prev_distance) * alpha
+        bg.trail = world.speed(t) * TRAIL_EXPOSURE
+        bg.warp = world.warp.amount(t)
+        bg.time = t / 60.0
+        self.flash = world.warp.flash(t)
 
     def _draw_pool(
         self, renderer: Renderer, pool: BulletPool, stream: InstanceStream, alpha: float
