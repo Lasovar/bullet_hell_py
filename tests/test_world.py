@@ -121,7 +121,7 @@ def test_shots_destroy_an_enemy_score_it_and_stop_its_patterns() -> None:
 def test_enemies_off_screen_cannot_be_hit_and_escapes_score_nothing() -> None:
     world = World(1)
     y = world.field.view[3] + 1.5  # above the screen, still inside the shots' bounds
-    grunt = world.spawn(Grunt((0.0, y), (0.0, y), (0.0, y), duration=30))
+    grunt = world.spawn(Grunt((0.0, y), (0.0, y), (0.0, y), duration=30, passes=1))
     world.shots.spawn(0.0, y, math.pi / 2, 0.0, PINK_ORB)  # parked on top of it
     for _ in range(31):
         world.step(InputState({}))

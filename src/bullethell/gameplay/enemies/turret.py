@@ -15,8 +15,9 @@ if TYPE_CHECKING:
 
 class Turret(Enemy):
     """Gun platform: glides in from ``start_y`` (above the field) to ``(x, hold_y)`` over
-    ``enter`` ticks, holds for ``hold`` ticks (``None``: until destroyed) firing its patterns in
-    turn with ``rest`` ticks between them, then withdraws back above ``start_y``."""
+    ``enter`` ticks and holds there, firing its patterns in turn with ``rest`` ticks between
+    them, until destroyed; or, with a ``hold`` time, withdraws back above ``start_y`` after
+    it (gone, with no score)."""
 
     mesh = "turret"
     max_hp = 120.0
@@ -31,7 +32,7 @@ class Turret(Enemy):
         *,
         start_y: float = 27.0,
         enter: int = 75,
-        hold: int | None = 480,
+        hold: int | None = None,
         rest: int = 30,
         spin: float = 0.5,
         hp: float | None = None,

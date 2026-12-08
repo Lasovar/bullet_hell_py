@@ -34,7 +34,8 @@ def _swoop(
     w: World, count: int, side: float, *, gap: int = 16, fire_at: tuple[int, ...] = (45,)
 ) -> Script:
     """``count`` grunts dive in from the top on one side (``side`` -1 left, +1 right), sweep
-    across the lower field and leave over the other side, each firing an aimed burst."""
+    across the lower field and leave over the other side, each firing an aimed burst; they
+    come back the way they left, again and again, until shot down."""
     hw, hh = w.field.half_width, w.field.half_height
     burst = AimedBurst(bursts=1)
     for i in range(count):
@@ -71,7 +72,7 @@ def level_one(w: World) -> Script:
     yield until(no_enemies(w))
 
     finale = [Converge(bursts=3), Ring(count=22, bursts=3, style=CYAN_ORB)]
-    w.spawn(Turret(0.0, 0.4 * hh, finale, start_y=_top(w), hold=600))
+    w.spawn(Turret(0.0, 0.4 * hh, finale, start_y=_top(w)))
     for _ in range(3):
         yield wait(100)
         yield from _swoop(w, 3, 1.0, gap=18)
@@ -97,8 +98,8 @@ def level_two(w: World) -> Script:
     yield until(no_enemies(w))
 
     pair = [Converge(count=12, bursts=4, style=PINK_ORB), Ring(bursts=2, style=GOLD_ORB)]
-    w.spawn(Turret(-0.3 * hw, 0.42 * hh, pair, start_y=_top(w), hold=540))
-    w.spawn(Turret(0.3 * hw, 0.42 * hh, pair[::-1], start_y=_top(w), hold=540))
+    w.spawn(Turret(-0.3 * hw, 0.42 * hh, pair, start_y=_top(w)))
+    w.spawn(Turret(0.3 * hw, 0.42 * hh, pair[::-1], start_y=_top(w)))
     yield wait(120)
     yield from _swoop(w, 5, 1.0, gap=16)
     yield until(no_enemies(w))

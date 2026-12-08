@@ -21,7 +21,9 @@ def test_enemy_is_abstract() -> None:
 def test_grunt_flies_its_curve_nose_first_then_leaves() -> None:
     world = World(1)
     world.player.immortal = True
-    grunt = world.spawn(Grunt((-10.0, 20.0), (0.0, 0.0), (10.0, 20.0), duration=60, fire_at=()))
+    grunt = world.spawn(
+        Grunt((-10.0, 20.0), (0.0, 0.0), (10.0, 20.0), duration=60, fire_at=(), passes=1)
+    )
     assert (grunt.x, grunt.y) == (-10.0, 20.0)
     for _ in range(30):
         world.step(IDLE)
@@ -30,6 +32,27 @@ def test_grunt_flies_its_curve_nose_first_then_leaves() -> None:
     for _ in range(31):
         world.step(IDLE)
     assert grunt.escaped and not grunt.alive and len(world.enemies) == 0
+
+
+def test_grunts_come_back_the_way_they_left_until_destroyed() -> None:
+    world = World(1)
+    world.player.immortal = True
+    grunt = world.spawn(
+        Grunt((-10.0, 20.0), (0.0, 0.0), (10.0, 20.0), duration=60, fire_at=(30,),
+              pattern=Ring(count=4, bursts=1)),
+    )  # fmt: skip
+    for _ in range(60):
+        world.step(IDLE)
+    assert grunt.passes_flown == 1 and not grunt.escaped and grunt in world.enemies
+    end = (grunt.x, grunt.y)
+    for _ in range(Grunt.RETURN):
+        world.step(IDLE)
+    assert (grunt.x, grunt.y) == end  # turning round off the screen
+    for _ in range(30):
+        world.step(IDLE)
+    assert grunt.x == pytest.approx(0.0) and grunt.y == pytest.approx(10.0)  # halfway back
+    assert math.sin(grunt.yaw) == pytest.approx(1.0)  # flying -x, nose first
+    assert world.bullets.spawned == 8  # fired on both passes
 
 
 def test_grunt_fires_on_schedule() -> None:
