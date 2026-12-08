@@ -6,7 +6,7 @@ Frame: poll events → 0..n fixed ticks (scenes update) → render(alpha) → pr
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -16,10 +16,12 @@ from bullethell.core.clock import FixedStepClock
 from bullethell.core.events import EventPump
 from bullethell.core.frame_stats import FrameStats
 from bullethell.core.input import Action, InputState, default_key_bindings
+from bullethell.core.preferences import Preferences
+from bullethell.core.scores import HighScores
 from bullethell.render.post.aberration import ChromaticAberrationEffect
 from bullethell.render.post.bloom import BloomEffect
 from bullethell.render.post.crt import CRTEffect
-from bullethell.render.post.effect import PostChain
+from bullethell.render.post.effect import EFFECT_OPTIONS, PostChain
 from bullethell.render.post.motion import HitBlurEffect, WarpBlurEffect
 from bullethell.render.post.tonemap import TonemapEffect
 from bullethell.render.renderer import Renderer
@@ -39,6 +41,8 @@ class Settings:
     driver: str | None = None
     window: tuple[int, int] = (1280, 720)  # initial window size (points)
     effects_off: frozenset[str] = frozenset()  # names from post.effect.EFFECT_OPTIONS
+    data_dir: Path | None = None  # high scores and options; None: kept in memory only
+    last_name: str = ""  # the name last entered for a high score (offered again)
 
 
 @dataclass(slots=True)
@@ -53,6 +57,8 @@ class Services:
     scenes: SceneManager
     post: PostChain
     settings: Settings
+    scores: HighScores = field(default_factory=HighScores)
+    preferences: Preferences = field(default_factory=Preferences)
     quit_requested: bool = False
 
 
@@ -75,8 +81,12 @@ class Game:
             TonemapEffect(),
             self.crt,
         ]
-        for effect in chain:  # switched-off effects stay in the chain, disabled
-            effect.enabled = effect.option not in settings.effects_off
+        data = settings.data_dir
+        preferences = Preferences.load(data / "options.json" if data else None, EFFECT_OPTIONS)
+        # The saved toggles, plus any switched off for this run on the command line.
+        settings.effects_off = settings.effects_off | preferences.effects_off
+        post = PostChain(chain)
+        post.switch(settings.effects_off)  # switched-off effects stay in the chain, disabled
         self.services = Services(
             renderer=renderer,
             meshes=MeshLibrary(renderer),
@@ -84,8 +94,10 @@ class Game:
             clock=FixedStepClock(),
             rng=np.random.default_rng(settings.seed),
             scenes=SceneManager(),
-            post=PostChain(chain),
+            post=post,
             settings=settings,
+            scores=HighScores(data / "scores.json" if data else None),
+            preferences=preferences,
         )
         self.events = EventPump(input)
         self.overlay = DevOverlay(visible=settings.dev)

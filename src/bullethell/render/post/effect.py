@@ -13,7 +13,7 @@ E = TypeVar("E", bound="PostEffect")
 #: Input name meaning "the image entering this effect" (scene, or the previous effect's output).
 SOURCE = "source"
 
-#: Effects the player can switch off (``--no``, later the options menu). "shake" is the camera
+#: Effects the player can switch off (``--no``, the options menu). "shake" is the camera
 #: shake (``render.shake``), the rest name ``PostEffect.option``s.
 EFFECT_OPTIONS = ("bloom", "blur", "aberration", "shake", "crt")
 
@@ -91,6 +91,12 @@ class PostChain:
         self.signals = PostSignals()
         for effect in effects:
             effect.signals = self.signals
+
+    def switch(self, off: frozenset[str]) -> None:
+        """Enable every effect except those whose ``option`` is in ``off`` (the player's
+        toggles); effects without an option are always on."""
+        for effect in self.effects:
+            effect.enabled = effect.option is None or effect.option not in off
 
     def active(self) -> list[PostEffect]:
         return [e for e in self.effects if e.enabled and not e.idle()]
