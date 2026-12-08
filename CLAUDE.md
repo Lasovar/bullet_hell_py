@@ -22,6 +22,7 @@ Top-down space bullet hell in Python. Voxel-art 3D models on a 2D gameplay plane
 - `uv run python -m bullethell.tools.export_audio [DIR]`: write the synthesized sounds and songs as WAVs (default `build/audio_preview/`); a file named after one in `assets/audio/` replaces it
 - `uv run game --frames N [--no-vsync] [--size WxH] [--stage stress|warp|stage2|stage3] [--capture out.png]`: benchmark run with a frame-stats summary (muted, no saved options or scores); `--stage stress` is the PLAN §7 reference load (50 turrets, ~5000 bullets, full power autofire, player cannot be hit); `--stage warp` warps between the levels every few seconds (no enemies); `--stage stage2`/`stage3` start the campaign at level 2/3; `--size` sets the window (e.g. 1920x1080); `--capture` saves a frame via GPU readback (screen capture is not permitted on the dev Mac)
 - `uv run game --sandbox [--count N]`: the M2 model sandbox (N orbiting orbs)
+- `uv run python -m bullethell.tools.playtest [--level N] [--seeds N] [--skill expert|player|novice] [--boss] [--power P]`: headless dodging bot plays a level and reports hits, trapped hits, peak bullets, time under its target and boss phase durations (balancing)
 - `uv run python tests/bench_pools.py`: headless gameplay benchmark at the reference load (tick time, instance-row time, per-tick allocation) plus particle update/spawn cost
 - `uv run build-assets [--force]`: rebuild shaders/meshes only
 - `uv run pytest`: tests
