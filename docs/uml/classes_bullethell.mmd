@@ -30,7 +30,11 @@ classDiagram
   }
   style AssetWatcher fill:#99DDFF
   class BackgroundParams {
-    clear_color : tuple[float, float, float]
+    scroll : float
+    sky
+    time : float
+    trail : float
+    warp : float
   }
   style BackgroundParams fill:#AAAA00
   class BuildResult {
@@ -352,6 +356,12 @@ classDiagram
     write(alpha: float) None
   }
   style InterpolatedColumns fill:#44BB99
+  class Level {
+    name : str
+    script : Callable[[World], Script]
+    sky : str
+  }
+  style Level fill:#BBCC33
   class Lighting {
     ground : tuple[float, float, float]
     point_count : int
@@ -449,6 +459,7 @@ classDiagram
     EASE : float
     FIRE_EVERY : int
     FOCUS_SPEED : float
+    GLIDE : float
     GRAZE : float
     HITBOX : float
     INVULNERABLE : int
@@ -709,6 +720,7 @@ classDiagram
     sandbox_count : int
     seed : int
     vsync : bool
+    window : tuple[int, int]
   }
   style Settings fill:#77AADD
   class ShaderBuildError {
@@ -721,6 +733,19 @@ classDiagram
     outputs(out_dir: Path) list[Path]
   }
   style ShaderJob fill:#EE8866
+  class Sky {
+    galaxy_chance : float
+    galaxy_tint : tuple
+    nebula : tuple[RGB, RGB, RGB]
+    nebula_scale : float
+    nebula_strength : float
+    seed : float
+    space : tuple
+    star_brightness : float
+    star_tint : tuple
+    star_tint_amount : float
+  }
+  style Sky fill:#AAAA00
   class Spiral {
     accel : float
     arms : int
@@ -761,6 +786,7 @@ classDiagram
   style TickEvents fill:#BBCC33
   class TonemapEffect {
     exposure : float
+    flash : float
     passes : tuple
     saturation : float
     shoulder : float
@@ -814,6 +840,25 @@ classDiagram
     ticks : int
   }
   style Wait fill:#BBCC33
+  class Warp {
+    BOOST : float
+    DURATION : int
+    FALL : float
+    FLASH_WIDTH : float
+    PEAK : int
+    RISE : float
+    active : bool
+    start : NoneType, int | None
+    target : int
+    target_loop : int
+    amount(tick: float) float
+    begin(tick: int, target: int, target_loop: int) None
+    end() None
+    flash(tick: float) float
+    progress(tick: float) float
+    speed_factor(tick: float) float
+  }
+  style Warp fill:#BBCC33
   class WindowAverages {
     events : float
     fps : float
@@ -827,31 +872,38 @@ classDiagram
   style WindowAverages fill:#44BB99
   class World {
     BULLETS : int
+    CRUISE : float
     ENEMIES : int
     GRAZE_POINTS : int
     SHOTS : int
     banner : NoneType, tuple[str, int] | None
     bullets
+    distance : float
     enemies
     events
     field
     game_over : bool
     grazes : int
     kills : int
+    level : int
     loop : int
     player
+    prev_distance : float
     rng
     scheduler
     score : int
     shots
     stage_task : NoneType
     tick : int
+    warp
     emitter(anchor: Anchor) Emitter
     fire(anchor: Anchor, pattern: Pattern) Task
     run(script: Script, owner: object | None) Task
     show_banner(text: str, ticks: int) None
     spawn(enemy: Enemy) Enemy
+    speed(tick: float) float
     step(input: InputState) None
+    warp_to(level: int, loop: int | None) Script
   }
   style World fill:#BBCC33
   class WorldView {
@@ -859,6 +911,7 @@ classDiagram
     bullet_stream
     camera
     enemy_rows : dict[str, tuple[np.ndarray, InstanceStream]]
+    flash : float
     lighting
     meshes
     player_rows : ndarray
@@ -935,6 +988,7 @@ classDiagram
   Player --* World : player
   BulletPool --* World : bullets
   BulletPool --* World : shots
+  Warp --* World : warp
   TickEvents --* World : events
   World --* GameScene : world
   Camera --* SandboxScene : camera

@@ -62,6 +62,9 @@ classDiagram
   class turret {
   }
   style turret fill:#BBCC33
+  class levels {
+  }
+  style levels fill:#BBCC33
   class patterns {
   }
   style patterns fill:#BBCC33
@@ -92,6 +95,9 @@ classDiagram
   class styles {
   }
   style styles fill:#BBCC33
+  class warp {
+  }
+  style warp fill:#BBCC33
   class waves {
   }
   style waves fill:#BBCC33
@@ -179,6 +185,9 @@ classDiagram
   class scene {
   }
   style scene fill:#EEDD88
+  class skies {
+  }
+  style skies fill:#EEDD88
   class world_view {
   }
   style world_view fill:#EEDD88
@@ -239,6 +248,8 @@ classDiagram
   turret --> clock
   turret --> emitters
   turret --> enemy
+  levels --> emitters
+  levels --> waves
   patterns --> aimed
   patterns --> converge
   patterns --> pattern
@@ -272,6 +283,7 @@ classDiagram
   waves --> enemies
   waves --> patterns
   waves --> styles
+  world --> clock
   world --> input
   world --> gameplay
   world --> collision
@@ -281,8 +293,9 @@ classDiagram
   world --> player
   world --> playfield
   world --> pools
+  world --> warp
   main --> game
-  main --> waves
+  main --> levels
   main --> game
   main --> sandbox
   main --> build_assets
@@ -320,9 +333,10 @@ classDiagram
   text --> bullethell
   text --> paths
   game --> input
-  game --> waves
+  game --> levels
   game --> world
   game --> crt
+  game --> tonemap
   game --> renderer
   game --> text
   game --> game_over
@@ -345,13 +359,16 @@ classDiagram
   sandbox --> renderer
   sandbox --> pause
   sandbox --> scene
+  skies --> renderer
   world_view --> meshes
+  world_view --> levels
   world_view --> pools
   world_view --> styles
   world_view --> world
   world_view --> camera
   world_view --> instance
   world_view --> renderer
+  world_view --> skies
   build_assets --> bullethell
   build_assets --> manifest
   build_assets --> paths
@@ -375,6 +392,7 @@ classDiagram
   grunt ..> world
   turret ..> patterns
   turret ..> world
+  levels ..> world
   pattern ..> emitters
   player ..> playfield
   player ..> world
