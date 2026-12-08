@@ -16,6 +16,8 @@ This is a Python course final project. The following must be visibly present and
 
 OOP lives in cold paths (dozens of objects, per-frame or rarer). Hot paths are NumPy. These two never conflict.
 
+Status after M1: ABC hierarchies in code are `Renderer` (`SDL3GPURenderer`), `PostEffect` (`TonemapEffect`, `CRTEffect`) and `Scene` (`SandboxScene`, `PauseScene`). `Pattern`/`Enemy`/`Pool` come in M3 and `Widget` in M7. `tools/gen_uml.sh` generates `docs/uml/*.mmd` (draw.io tidy is still to do). The write-up is still missing (M8); the benchmark evidence so far is in the Decisions log.
+
 ## 3. Tech stack and decisions
 
 | Area | Decision | Why |
@@ -196,3 +198,9 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
 - 2026-12-08: Smooth (not pixel-snapped) procedural background; native resolution with render scale.
 - 2026-12-08 (M0): PySDL3 ships no SDL_shadercross (PySDL3-Build has no build step for it). Shaders compile HLSL → DXC → SPIR-V → SPIRV-Cross → MSL with the LunarG Vulkan SDK, dev-only; MSL uses SPIR-V binding decorations as Metal indices (matches SDL for uniform buffers + sampled textures; storage buffers need a remap first).
 - 2026-12-08 (M0): PySDL3's own binary download is unpinned, and on macOS its libSDL3_ttf links Homebrew harfbuzz/freetype, so `import sdl3` crashes without Homebrew. We fetch PySDL3-Build v3.4.16 ourselves (SHA-256 pinned) into `.sdl3-bin/` and load only SDL3, SDL3_image, SDL3_mixer. All code imports SDL via `bullethell.render.sdl3.sdl`.
+- 2026-12-08 (M1): `Renderer` takes bulk data as registered instance streams: `create_instance_stream(array)` once, `draw_instances(mesh, stream, count)` per frame. The renderer uploads each drawn stream once per frame (one memmove + one copy command) and encodes everything into one command buffer in `end_frame`.
+- 2026-12-08 (M1): Interpolated state is stored as component rows `(k, N)` (x, y, z, ...), lerped per component into the instance columns. That is about 9x faster than lerping `(N, 3)` views, whose 3-element inner loops are dominated by per-row overhead. M3 pools follow this layout.
+- 2026-12-08 (M1): Colours stay saturated (user request). `TonemapEffect` (exposure, saturation 1.2, hue-preserving highlight shoulder, sRGB encode) is separate from `CRTEffect`. The CRT keeps brightness constant across scanlines and adds a slow hum bar and an occasional glitch band rolling top to bottom every 6–14 s. Glitches are scheduled on the CPU with their own RNG (visual only, outside gameplay determinism); gameplay can call `trigger_glitch()`.
+- 2026-12-08 (M1): Dev/UI text is a public-domain 8x8 bitmap font (font8x8) drawn as instanced quads after the post chain, so it is crisp and not CRT-warped. It may also cover the M7 HUD; the open question stays open until then.
+- 2026-12-08 (M1): Scenes count their own ticks (gameplay time = ticks x 1/60), so pause freezes them and runs replay identically for a seed.
+- 2026-12-08 (M1): Frame pacing on the dev Mac's 144 Hz external display tracks GPU load (light scenes miss vsync, likely GPU clock scaling). CPU busy is under 1.6 ms. Frame stats now time event polling separately (macOS live resize blocks inside it). Re-check pacing once M4/M5 add real GPU load.
