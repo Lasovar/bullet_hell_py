@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from bullethell.gameplay.waves import STAGES
+from bullethell.gameplay.levels import STAGES
 from bullethell.tools.build_assets import AssetBuildError, build_all
 
 
@@ -18,15 +18,27 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--render-scale", type=float, default=1.0, help="3D scene resolution (0.25-1.0)"
     )
     parser.add_argument("--no-vsync", action="store_true", help="uncapped present mode")
+    parser.add_argument("--size", default="1280x720", help="initial window size, WxH")
     parser.add_argument("--driver", choices=["metal", "vulkan"], help="force a GPU driver")
     parser.add_argument("--frames", type=int, default=0, help="quit after N frames (benchmark)")
     parser.add_argument(
-        "--stage", choices=sorted(STAGES), default="stage1", help="stage script (stress: benchmark)"
+        "--stage",
+        choices=sorted(STAGES),
+        default="stage1",
+        help="stage script (stress: benchmark, warp: warp test)",
     )
     parser.add_argument("--sandbox", action="store_true", help="the M2 model sandbox instead")
     parser.add_argument("--count", type=int, default=5000, help="sandbox orb count")
     parser.add_argument("--capture", metavar="PNG", help="save a frame (the last of --frames)")
     return parser.parse_args(argv)
+
+
+def window_size(text: str) -> tuple[int, int]:
+    width, _, height = text.lower().partition("x")
+    try:
+        return max(int(width), 320), max(int(height), 180)
+    except ValueError:
+        sys.exit(f"error: --size wants WxH, e.g. 1920x1080 (got {text!r})")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -51,6 +63,7 @@ def main(argv: list[str] | None = None) -> None:
             seed=args.seed,
             sandbox_count=args.count,
             driver=args.driver,
+            window=window_size(args.size),
         )
     )
     if args.frames:

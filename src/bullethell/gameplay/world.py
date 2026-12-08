@@ -1,7 +1,8 @@
 """``World``: all gameplay state of one run, advanced one fixed tick at a time.
 
 Tick order (PLAN §6): player → enemies move → scripts resume (patterns fire) → pools move →
-collisions → remove the destroyed and departed. Deterministic for a seed and an input sequence.
+collisions → remove the destroyed and departed → fly on (distance, warp). Deterministic for a seed
+and an input sequence.
 """
 
 from __future__ import annotations
@@ -11,14 +12,16 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from bullethell.core.clock import TICK_DT
 from bullethell.core.input import InputState
 from bullethell.gameplay import collision
-from bullethell.gameplay.emitters import Anchor, Emitter, Scheduler, Script, Task
+from bullethell.gameplay.emitters import Anchor, Emitter, Scheduler, Script, Task, until
 from bullethell.gameplay.enemies import Enemy, EnemyGroup
 from bullethell.gameplay.patterns import Pattern
 from bullethell.gameplay.player import Player
 from bullethell.gameplay.playfield import Playfield
 from bullethell.gameplay.pools import BulletPool
+from bullethell.gameplay.warp import Warp
 
 Stage = Callable[["World"], Script]
 
@@ -40,6 +43,7 @@ class World:
     SHOTS = 1024  # player shot capacity
     ENEMIES = 128
     GRAZE_POINTS = 20
+    CRUISE = 8.0  # world units per second the ship flies forward (the background scroll)
 
     def __init__(self, seed: int, stage: Stage | None = None, field: Playfield | None = None):
         self.field = field or Playfield()
@@ -55,7 +59,10 @@ class World:
         self.score = 0
         self.grazes = 0
         self.kills = 0
-        self.loop = 0  # times the stage script has wrapped round
+        self.loop = 0  # times the campaign has wrapped round
+        self.level = 0  # index into ``levels.LEVELS``; switches mid-warp
+        self.warp = Warp()
+        self.distance = self.prev_distance = 0.0  # flown so far (world units)
         self.banner: tuple[str, int] | None = None  # (text, last tick shown)
 
         # Collision scratch, preallocated (hot-path rule: no allocation per tick).
@@ -104,6 +111,19 @@ class World:
     def show_banner(self, text: str, ticks: int = 150) -> None:
         self.banner = (text, self.tick + ticks)
 
+    def warp_to(self, level: int, loop: int | None = None) -> Script:
+        """Script step: warp to ``level`` (and campaign ``loop``, default the current one), both
+        entered at the warp's peak; resumes once the warp is over. Clears every bullet and shot
+        first."""
+        self.bullets.clear()
+        self.shots.clear()
+        self.warp.begin(self.tick, level, self.loop if loop is None else loop)
+        yield until(lambda: not self.warp.active)
+
+    def speed(self, tick: float) -> float:
+        """Forward speed (world units per second) at a fractional tick: cruise, or warping."""
+        return self.CRUISE * self.warp.speed_factor(tick)
+
     @property
     def game_over(self) -> bool:
         return not self.player.alive
@@ -127,6 +147,18 @@ class World:
             self.scheduler.cancel_owned(enemy)
         if self.banner is not None and self.tick > self.banner[1]:
             self.banner = None
+        self._fly()
+
+    def _fly(self) -> None:
+        self.prev_distance = self.distance
+        self.distance += self.speed(self.tick) * TICK_DT
+        warp = self.warp
+        if warp.start is not None:
+            elapsed = self.tick - warp.start
+            if elapsed == Warp.PEAK:
+                self.level, self.loop = warp.target, warp.target_loop
+            if elapsed >= Warp.DURATION:
+                warp.end()
 
     def _collide(self) -> None:
         n_enemies = self.enemies.sync_hitboxes(self.field)
@@ -135,7 +167,7 @@ class World:
 
     def _player_vs_bullets(self, n_enemies: int) -> None:
         player, pool = self.player, self.bullets
-        if not player.alive:
+        if not player.alive or self.warp.active:
             return
         hit = False
         n = pool.high

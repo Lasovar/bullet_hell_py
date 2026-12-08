@@ -37,6 +37,7 @@ class Player:
     LIVES = 3
     INVULNERABLE = 150  # ticks after a hit
     SCALE = 0.3  # world units per voxel
+    GLIDE = 6.0  # warp: distance over which the glide home slows down
 
     def __init__(self, field: Playfield) -> None:
         self.field = field
@@ -66,8 +67,13 @@ class Player:
             return
         if self.invulnerable:
             self.invulnerable -= 1
-        dx, dy = input.movement()
-        self.focused = input.is_held(Action.FOCUS)
+        warping = world.warp.active
+        if warping:  # hands off: glide back to the spawn point, engines at full
+            dx, dy = self._glide_home()
+            self.focused = False
+        else:
+            dx, dy = input.movement()
+            self.focused = input.is_held(Action.FOCUS)
         speed = (self.FOCUS_SPEED if self.focused else self.SPEED) * TICK_DT
         bx = self.field.half_width - self.BODY
         by = self.field.half_height - self.BODY
@@ -77,15 +83,23 @@ class Player:
         self.roll += (dx * self.BANK - self.roll) * ease
         self.lean += (-dx * self.LEAN - self.lean) * ease  # nose turns into the sideways motion
         self.pitch += (-dy * self.PITCH - self.pitch) * ease
-        self.thrust += (0.5 + 0.5 * dy - self.thrust) * ease
+        self.thrust += ((1.0 if warping else 0.5 + 0.5 * dy) - self.thrust) * ease
 
-        self.firing = self.autofire or input.is_held(Action.SHOOT)
+        self.firing = not warping and (self.autofire or input.is_held(Action.SHOOT))
         if self._cooldown:
             self._cooldown -= 1
         if self.firing and not self._cooldown:
             xs, angles = (FOCUS_X, FOCUS_ANGLE) if self.focused else (SPREAD_X, SPREAD_ANGLE)
             world.shots.spawn(self.x + xs, self.y + 1.8, angles, self.SHOT_SPEED, PLAYER_SHOT)
             self._cooldown = self.FIRE_EVERY
+
+    def _glide_home(self) -> tuple[float, float]:
+        """Steering towards the spawn point: full speed when far, easing in over the last
+        ``GLIDE`` units."""
+        gx = (self.spawn_point[0] - self.x) / self.GLIDE
+        gy = (self.spawn_point[1] - self.y) / self.GLIDE
+        n = math.hypot(gx, gy)
+        return (gx / n, gy / n) if n > 1.0 else (gx, gy)
 
     def hit(self) -> bool:
         """A bullet or enemy touched the hitbox: lose a ship (unless protected)."""

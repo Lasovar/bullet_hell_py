@@ -34,6 +34,7 @@ class Settings:
     seed: int = 1234
     sandbox_count: int = 5000
     driver: str | None = None
+    window: tuple[int, int] = (1280, 720)  # initial window size (points)
 
 
 @dataclass(slots=True)
@@ -54,7 +55,7 @@ class Services:
 class Game:
     def __init__(self, settings: Settings) -> None:
         self.ctx = GpuContext(
-            "bullet_hell_py", 1280, 720, driver=settings.driver, vsync=settings.vsync
+            "bullet_hell_py", *settings.window, driver=settings.driver, vsync=settings.vsync
         )
         renderer = SDL3GPURenderer(self.ctx, render_scale=settings.render_scale)
         input = InputState(default_key_bindings())  # noqa: A001

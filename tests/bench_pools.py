@@ -17,8 +17,8 @@ import tracemalloc
 import numpy as np
 
 from bullethell.core.input import InputState
+from bullethell.gameplay.levels import STAGES
 from bullethell.gameplay.styles import PLAYER_SHOT
-from bullethell.gameplay.waves import STAGES
 from bullethell.gameplay.world import World
 
 SHOTS = 500

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from bullethell.core.input import Action, InputState
-from bullethell.gameplay.waves import STAGES
+from bullethell.gameplay.levels import STAGES
 from bullethell.gameplay.world import World
 from bullethell.render.post.crt import CRTEffect
 from bullethell.render.renderer import Renderer

@@ -8,10 +8,10 @@ import pytest
 from bullethell.core.input import Action, InputState
 from bullethell.gameplay.emitters import Point
 from bullethell.gameplay.enemies import Grunt, Turret
+from bullethell.gameplay.levels import STAGES
 from bullethell.gameplay.patterns import Ring
 from bullethell.gameplay.player import Player
 from bullethell.gameplay.styles import PINK_ORB
-from bullethell.gameplay.waves import STAGES
 from bullethell.gameplay.world import World
 
 KEYS = {1: Action.LEFT, 2: Action.RIGHT, 3: Action.SHOOT, 4: Action.FOCUS}
@@ -121,7 +121,7 @@ def test_enemy_bodies_hurt() -> None:
     assert world.events.player_hit
 
 
-@pytest.mark.parametrize("name", sorted(STAGES))
+@pytest.mark.parametrize("name", sorted(set(STAGES) - {"warp"}))
 def test_stages_run(name: str) -> None:
     world, idle = World(3, STAGES[name]), InputState({})
     world.player.immortal = True
