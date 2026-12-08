@@ -16,7 +16,18 @@ This is a Python course final project. The following must be visibly present and
 
 OOP lives in cold paths (dozens of objects, per-frame or rarer). Hot paths are NumPy. These two never conflict.
 
-Status after M6: ABC hierarchies in code are `Renderer` (`SDL3GPURenderer`), `PostEffect` (`WarpBlurEffect`, `HitBlurEffect`, `ChromaticAberrationEffect`, `BloomEffect`, `TonemapEffect`, `CRTEffect`; the renderer runs them only through the base type), `Scene` (`SandboxScene`, `PauseScene`, `GameScene`, `GameOverScene`), `Pool` (`BulletPool`, `ParticlePool`), `Pattern` (`Ring`, `Spiral`, `AimedBurst`, `Converge`) and `Enemy` (`Grunt`, `Turret`; `Boss` in M7). `Enemy.step` is a template method around the abstract `update`. `Widget` comes in M7. `tools/gen_uml.sh` generates `docs/uml/*.mmd` (draw.io tidy is still to do). The write-up is still missing (M8); the benchmark evidence so far is in the Decisions log and `tests/bench_pools.py`.
+Status after M7: ABC hierarchies in code are:
+- `Renderer` (`SDL3GPURenderer`).
+- `PostEffect` (`WarpBlurEffect`, `HitBlurEffect`, `ChromaticAberrationEffect`, `BloomEffect`, `TonemapEffect`, `CRTEffect`). The renderer runs them only through the base type.
+- `Scene`: `SandboxScene`, `GameScene`, and `MenuScene`, which adds a second level: `TitleScene`, `OptionsScene`, `ScoresScene`, `PauseScene`, `GameOverScene`.
+- `Pool` (`BulletPool`, `ParticlePool`, `ItemPool`).
+- `Pattern` (`Ring`, `Spiral`, `AimedBurst`, `Converge`, `Petals`, `Wave`).
+- `Enemy` (`Grunt`, `Turret`, `Boss`). `Enemy.step` is a template method around the abstract `update`, and `Boss` holds `Phase`s.
+- `Movement` (`Hover`, `Patrol`, `Still`).
+- `Widget`: `Label`, `Button` (then `Choice`), `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, and the HUD's `BossBar`, `PowerLevel`, `Banner`.
+- `Audio` (`SDLMixerAudio`, `NullAudio`). Its `play`/`music`/`set_volume` are template methods around abstract backend primitives.
+
+`tools/gen_uml.sh` generates `docs/uml/*.mmd` (draw.io tidy is still to do). The write-up is still missing (M8); the benchmark evidence so far is in the Decisions log and `tests/bench_pools.py`.
 
 ## 3. Tech stack and decisions
 
@@ -33,13 +44,13 @@ Status after M6: ABC hierarchies in code are `Renderer` (`SDL3GPURenderer`), `Po
 | Camera | Perspective, tilted ~20–30° from top-down; gameplay on a flat plane | Shows voxel sides; collisions stay 2D |
 | Resolution | Native, with a render-scale setting (0.5–1.0) | Pixel count is GPU cost, not Python cost |
 | Gameplay tick | Fixed 60 Hz, render interpolation | Determinism, consistent patterns |
-| Audio | SDL3_mixer; 8-bit style SFX/music as WAV/OGG in `assets/audio/` | Bundled with PySDL3 |
+| Audio | SDL3_mixer; 8-bit style SFX and chiptune music, synthesized with NumPy at start-up as placeholders; a WAV/OGG in `assets/audio/` replaces any of them | Bundled with PySDL3 |
 | Fallback | pygame-ce + ModernGL renderer behind the same `Renderer` ABC | If lecturer rejects PySDL3 |
 
 ### Open questions
 - Lecturer approval: PySDL3 vs pygame-ce + ModernGL. Build behind `Renderer` ABC so the answer changes one module.
 - ~~Does PySDL3's bundled shadercross compile HLSL on macOS?~~ Resolved in M0: PySDL3 ships no shadercross binary at all. `build-assets` uses DXC (HLSL → SPIR-V) and SPIRV-Cross (SPIR-V → MSL) from the Vulkan SDK; players never need a compiler.
-- UI text: PySDL3's macOS SDL_ttf is unusable without Homebrew, so SDL_ttf is not loaded. The 8x8 bitmap font covers the dev overlay and the M3 HUD (drawn into the scene, through the post chain); decide whether menus need more (SDF atlas, self-contained SDL_ttf) in M7.
+- ~~UI text: PySDL3's macOS SDL_ttf is unusable without Homebrew, so SDL_ttf is not loaded. The 8x8 bitmap font covers the dev overlay and the M3 HUD (drawn into the scene, through the post chain); decide whether menus need more (SDF atlas, self-contained SDL_ttf) in M7.~~ Resolved in M7: menus and HUD use the 8x8 bitmap font too (see Decisions log).
 - ~~Playfield shape: default is a vertical playfield (~3:4) centered, HUD panels on the sides (classic layout). Revisit after M3 playtest.~~ Resolved after the M3 playtest: a wide 68 x 44 field filling a 16:9 screen under a one-line HUD strip (see Decisions log).
 
 ## 4. Running and building
@@ -57,7 +68,7 @@ CLAUDE.md
 src/bullethell/
   main.py              # entry point: build assets, create Game, run
   game.py              # Game: owns services + SceneManager, main loop
-  core/                # clock (fixed step), input, events, rng, math (matrices)
+  core/                # clock (fixed step), input, events, matrices; scores, preferences (JSON)
   render/
     renderer.py        # Renderer ABC
     particles.py       # particle record layout (mirrored by particle.vert.hlsl)
@@ -68,17 +79,21 @@ src/bullethell/
     shake.py           # screen shake (a camera offset)
   assets/              # loaders: shaders, meshes, audio, fonts; manifest
   gameplay/
-    pools.py           # BulletPool, ParticlePool (NumPy SoA)
+    pools.py           # BulletPool (+ homing kind), ParticlePool (NumPy SoA)
+    items.py           # ItemPool: power and score items
+    power.py           # shot levels, volleys, homing shot style
+    bosses.py          # the bosses' phases, boss_fight script
     emitters.py        # Emitter, scheduler, wait()
     patterns/          # Pattern ABC + concrete patterns
     enemies/           # Enemy ABC + Grunt, Turret, Boss (+ Phase)
     player.py
     collision.py       # vectorized circle tests
     waves.py           # level/wave scripts
-  scenes/              # Scene ABC, SceneManager, Menu/Game/Pause/GameOver
+    levels.py          # Level (sky, script, song), campaign, STAGES
+  scenes/              # Scene ABC, SceneManager; game, menus (title/options/scores), pause, game over
     effects.py         # Effects: sparks, glints and shatters from the world's tick events
-  ui/                  # Widget ABC, Label, Button, ScoreBoard, HealthBar
-  audio/
+  ui/                  # Widget ABC + widgets, the HUD, the dev overlay
+  audio/               # Audio ABC, SDL3_mixer backend, synthesis, sounds, songs (tracker)
   tools/
     build_assets.py
     vox.py             # .vox parser
@@ -86,7 +101,8 @@ src/bullethell/
 assets/
   shaders/             # .hlsl (+ shared includes)
   models/              # .vox
-  audio/, fonts/
+  audio/               # optional .wav/.ogg overrides of the synthesized sounds and songs
+  fonts/
 build/                 # compiled .spv/.msl, meshes (.npz), manifest.json  (committed)
 tools/gen_uml.sh
 docs/PLAN.md, docs/uml/, docs/report/
@@ -106,11 +122,12 @@ render: background → opaque voxel instances → emissive/bullets → particles
 - `Renderer(ABC)` → `SDL3GPURenderer`, (fallback) `ModernGLRenderer`
   - interface: `begin_frame()`, `draw_background(params)`, `draw_instances(mesh, stream, count, first=, outline=)`, `draw_particles(mesh, stream, count, time)`, `post_process(chain)`, `draw_ui(...)`, `end_frame()`
 - `PostEffect(ABC)` → `BloomEffect`, `WarpBlurEffect`, `HitBlurEffect`, `ChromaticAberrationEffect`, `CRTEffect`; `PostChain` composes them
-- `Scene(ABC)` → `MenuScene`, `GameScene`, `PauseScene`, `GameOverScene`; `SceneManager` is a stack
-- `Enemy(ABC)` → `Grunt`, `Turret`, `Boss` (`Boss` has `list[Phase]`)
+- `Scene(ABC)` → `GameScene`, `SandboxScene`, `MenuScene` → `TitleScene`, `OptionsScene`, `ScoresScene`, `PauseScene`, `GameOverScene`; `SceneManager` is a stack
+- `Enemy(ABC)` → `Grunt`, `Turret`, `Boss` (`Boss` has `list[Phase]`; each `Phase` has a `Movement(ABC)` → `Hover`, `Patrol`, `Still`)
 - `Pattern(ABC)` → `Ring`, `Spiral`, `AimedBurst`, ... each produces an emitter coroutine
-- `Widget(ABC)` → `Label`, `Button`, `ScoreBoard`, `HealthBar`
-- `Pool` base → `BulletPool`, `ParticlePool` (encapsulates arrays; `spawn`, `update`, `kill`, `instance_view`)
+- `Widget(ABC)` → `Label`, `Button` → `Choice`, `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, HUD `BossBar`/`PowerLevel`/`Banner`
+- `Pool` base → `BulletPool`, `ParticlePool`, `ItemPool` (encapsulates arrays; `spawn`, `update`, `kill`, `instance_view`)
+- `Audio(ABC)` → `SDLMixerAudio`, `NullAudio` (template methods: throttling and volumes in the base, mixer calls in the backend)
 
 ### Bullet pools (hot path)
 Struct-of-arrays, fixed capacity (e.g. 8192 enemy bullets, 1024 player bullets), float32:
@@ -168,11 +185,20 @@ One `warp` scalar 0→1→0 on an easing curve drives: scroll speed, star streak
 7. CRT last: low-res signal → brightness-dependent beams, misconvergence, aperture grille, halation, curvature, glitches; toggleable in options
 Screen shake: camera offset with decaying noise, not a post pass. Effects with nothing to do this frame (no warp, no recent hit) are skipped.
 
-### Player power (planned for M7, user request)
+### Player power (M7, user request)
 Touhou 6 / Chicken Invaders style progression:
 - The main shot starts small. Destroyed enemies drop power items that drift down; flying into one collects it and raises the shot's power level (more streams, wider, more damage). Losing a ship drops some power.
 - Part of the weapon homes (Touhou's blue shots): homing shots steer, rate-limited, towards the nearest enemy and hit for less, so a cornered player still deals damage, while the most damage still comes from sitting right under an enemy with the straight shots.
 - Hot path: items are another NumPy pool (`ItemPool(Pool)`); homing is vectorized over the shot pool (nearest enemy from a shots x enemies distance matrix: hundreds x dozens), never a loop per shot.
+- As built (M7): `gameplay/power.py` holds the levels and volleys.
+  - Power runs 0–80, with shot levels at 8, 24, 48 and 80.
+  - Level 0 is two thin streams. Level 1 adds two homing shots, level 2 makes it four streams, level 3 four homing shots, level 4 six streams.
+  - Focus narrows the straight streams; homing shots ignore it.
+  - Homing shots (`BulletPool.KIND_HOMING`) fly at 85 u/s, turn at most 7 rad/s, and hit for 0.4 against 1.0 for the straight shots.
+  - Drops: a grunt drops one power item, plus a score item 35% of the time. A turret drops 2 power, 1 big power (+8) and 4 score items. A boss drops 4, 3 and 16.
+  - Items pop up and settle for 20 ticks, then fall. They fly to the ship within 6 units, or all of them while the ship is above 35% of the field's half height (or warping).
+  - Score items are worth 100–500, by the ship's height. At full power, power items give 50 points per power point.
+  - Losing a ship costs 16 power and throws 5 items back.
 
 ### Particles
 Start with analytic GPU particles: position = f(spawn params, t) computed in the vertex shader, CPU only appends spawn records. Compute-shader particles (SDL GPU supports compute on Vulkan and Metal) are a stretch goal.
@@ -259,3 +285,34 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
 - 2026-12-08 (M6, user playtest): A wave is over only when it is shot down. Grunts that reach the end of their curve (off the screen) turn round and fly it back 50 ticks later, again and again, until destroyed (`Grunt.passes` limits it; tests use 1). Turrets hold their position until destroyed (`hold` now defaults to `None`; a set hold still withdraws). The stage scripts' "until no enemies" therefore waits for real kills. Grunts take 4 hits (was 10).
 - 2026-12-08 (M6, user playtest): Movement was already normalized (diagonals x 1/√2). Measured on screen at 1080p, every direction moves 510–725 px/s depending on where the ship is (vertical a little slower: the tilt foreshortens it), diagonals never faster. Flying up feels faster because the stars stream down past the ship (12 u/s of scroll against 42 u/s of ship), so no change.
 - 2026-12-08 (M6, user playtest): Measured: `World.step` at the reference load 0.35 ms (unchanged); stress stage render CPU 0.33 ms (0.32 before), frame still on the ~4 ms compositor floor. Metal and Vulkan captures match.
+- 2026-12-09 (M7): Menus and HUD use the 8x8 bitmap font: it suits the CRT look, needs no dependency, and every glyph pixel lands on a scanline (layout in UI pixels of the 240-line screen). Extra glyphs fill the font's empty slots: a solid block (panels, bars), partial bars, the menu arrow, a ship and a diamond. Translucent panels are block glyphs with premultiplied alpha. Overlays (pause, game over) dim what is below by 85%: the bullets glow far above white in HDR, so a lighter dim left them bright.
+- 2026-12-09 (M7): The game opens on a title screen over the drifting sky (START, HIGH SCORES, OPTIONS, QUIT); `--stage` skips it.
+  - Options switch the effects (bloom, motion blur, colour split, screen shake, CRT) and the music and sound volumes, live. They are saved in `options.json`; the command line's `--no` adds to them for that run.
+  - High scores keep the best ten in `scores.json`. The table starts with defaults to beat (50,000 down to 2,500), and ties rank below.
+  - A run that makes the table asks for a three-letter arcade name at game over. The last name typed is offered again.
+  - Pause offers RESUME / OPTIONS / QUIT TO TITLE; game over offers RETRY / HIGH SCORES / TITLE.
+  - Both files live in the user's data folder (`~/Library/Application Support/bullet_hell_py` on macOS, `%APPDATA%` on Windows, `$XDG_DATA_HOME` on Linux; `$BULLETHELL_DATA` overrides). They are written atomically and read forgivingly: a damaged file means defaults.
+  - Benchmark runs (`--frames`) read and write neither.
+- 2026-12-09 (M7): There were no audio files, so every sound and song is synthesized with NumPy at start-up as a placeholder, the way the voxel models are; a `.wav`/`.ogg` named after it in `assets/audio/` replaces it (`python -m bullethell.tools.export_audio` writes the synthesized versions as WAVs to listen to).
+  - Sounds: 17 chip effects (square, triangle and saw oscillators, sample-and-hold noise, pitch sweeps), about 18 ms for all of them. Each has a gap in ticks, so a burst of hits stays one sound.
+  - Songs: a small vectorized tracker renders five loops: title, one per level, boss. Each song is chords, a lead melody and drum rows; the bass and arpeggio come from the chords. Each voice is rendered by `np.repeat` over its note lengths, then one oscillator call, and tails wrap round so the loop is seamless.
+  - The songs take about 40 ms each on a background thread (large NumPy operations release the GIL) and reach the mixer on the main thread as they finish. Songs cross-fade over 0.8 s on two tracks; sounds use a pool of 16 tracks.
+  - Volumes are squared (even steps).
+  - Audio costs about 0.03 ms per tick. Benchmarks (`--frames`) and `--mute` use the silent `NullAudio`.
+- 2026-12-09 (M7, user request): The player power system (§6, numbers there). Items are matte, outlined tiles marked P or with a star (the glyph is lit, not glowing): glowing items read as bullets.
+  - Homing costs about 0.08 ms per tick at the reference load. `World.step` is 0.44 ms, against 0.36 at power 0 (the M6 figure); the steering matrix and gathers use preallocated scratch.
+  - The stress stage runs at full power.
+- 2026-12-09 (M7): Bosses end every level: WARDEN (3 phases), FURNACE (4) and LEVIATHAN (4). Two new patterns, `Petals` and `Wave`.
+  - Each `Phase` has hit points, patterns fired in turn, a `Movement` and a bonus.
+  - A boss glides in untouchable after a WARNING banner and alarm, and its song plays.
+  - Breaking a phase cancels its patterns, wipes the enemy bullets (`World.clear_bullets`, which also runs when a ship is lost) into glints, scores the bonus and jolts the view. The next phase starts after a 90-tick untouchable pause.
+  - Balance, headless, with a bot staying under the boss: phases last 10–29 s at shot levels 2–3, and peak bullet counts are 400–1100.
+  - Bosses have no hit flash: they are hit every few ticks, and the flash turned them white. Hit sparks are capped at the first 4 hits per tick, so a boss soaking a full volley is not lost in a haze.
+- 2026-12-09 (M7): Level 3, "Aurora Shoal": deep teal and sea-green sky, crossing swoops under weaving turrets, a line of petal turrets, then the Leviathan. No cyan bullets in it, so they never melt into the sky. `--stage stage3` starts there.
+- 2026-12-09 (M7): The HUD is widgets in two rows above the field. Row 1: score, stage, hi-score. Row 2: ships left as icons, grazes, the power gauge with its level (pulsing MAX when full).
+  - One row could not hold them at 16:9, so the strip grows from 16 to 26 UI pixels. The field is drawn about 4% smaller, and the playfield's view grows to (-73, -38, 73, 49) to cover what the screen now shows.
+  - While a boss is up, a bar inside the top of the field shows its name, a diamond per phase to come, its health and the phase's name.
+- 2026-12-09 (M7): Measured on the M5 Pro:
+  - Headless reference load: `World.step` 0.44 ms (homing included), instance rows 0.22 ms. Particles are unchanged.
+  - Stress stage at 3456 x 2112, uncapped: render CPU 0.34 ms (0.33 at M6), CPU busy 0.40 ms, frame on the ~4 ms compositor floor.
+  - Metal and Vulkan (MoltenVK) captures of level 3 match.
