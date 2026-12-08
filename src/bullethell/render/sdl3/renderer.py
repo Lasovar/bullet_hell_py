@@ -36,6 +36,7 @@ from bullethell.render.uniforms import uniform_block
 _F2 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2
 _F3 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3
 MAX_POST_INPUTS = 4  # textures one post pass may sample
+HUD_GAIN = 1.35  # game UI text is lifted a little so the tonemap shoulder leaves it at full colour
 _F4 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4
 
 
@@ -57,8 +58,10 @@ class SDL3GPURenderer(Renderer):
         self.linear_sampler = self._sampler(sdl3.SDL_GPU_FILTER_LINEAR)
         self.nearest_sampler = self._sampler(sdl3.SDL_GPU_FILTER_NEAREST)
         self.font_texture = upload_texture_r8(ctx, load_font_atlas())
-        self._text = TextBatch()
+        self._text = TextBatch()  # overlay: after the post chain (dev tools)
         self._text_buffer = InstanceBuffer(ctx, self._text.array)
+        self._hud_text = TextBatch(4096)  # game UI: drawn into the scene, then post-processed
+        self._hud_text_buffer = InstanceBuffer(ctx, self._hud_text.array)
 
         self._meshes: list[list] = []  # [vertex buffer, index buffer, index count]
         self._streams: list[InstanceBuffer | None] = []
@@ -91,7 +94,18 @@ class SDL3GPURenderer(Renderer):
         self._screen_uniforms = np.zeros(4, dtype=np.float32)  # text.vert cbuffer Screen
 
         self.pipelines.add("lit_instanced", "lit.vert", "lit.frag", self._describe_lit)
-        self.pipelines.add("text", "text.vert", "text.frag", self._describe_text)
+        self.pipelines.add(
+            "text",
+            "text.vert",
+            "text.frag",
+            lambda vs, fs: self._describe_text(vs, fs, self.ctx.swapchain_format),
+        )
+        self.pipelines.add(
+            "text_scene",
+            "text.vert",
+            "text.frag",
+            lambda vs, fs: self._describe_text(vs, fs, SCENE_FORMAT),
+        )
 
         # Per-frame structs: built once, only pointers/fields change (hot-path rule 7).
         self._swap = null_texture()
@@ -115,6 +129,9 @@ class SDL3GPURenderer(Renderer):
         self._ui_target = sdl3.SDL_GPUColorTargetInfo(
             load_op=sdl3.SDL_GPU_LOADOP_LOAD, store_op=sdl3.SDL_GPU_STOREOP_STORE
         )
+        self._hud_target = sdl3.SDL_GPUColorTargetInfo(  # the scene image, kept (no cycling)
+            load_op=sdl3.SDL_GPU_LOADOP_LOAD, store_op=sdl3.SDL_GPU_STOREOP_STORE
+        )
         self._post_samplers = (sdl3.SDL_GPUTextureSamplerBinding * MAX_POST_INPUTS)(
             *(
                 sdl3.SDL_GPUTextureSamplerBinding(sampler=self.linear_sampler)
@@ -127,6 +144,7 @@ class SDL3GPURenderer(Renderer):
         self._mesh_bindings = (sdl3.SDL_GPUBufferBinding * 2)()
         self._index_binding = sdl3.SDL_GPUBufferBinding()
         self._text_binding = sdl3.SDL_GPUBufferBinding(self._text_buffer.buffer, 0)
+        self._hud_text_binding = sdl3.SDL_GPUBufferBinding(self._hud_text_buffer.buffer, 0)
         self._blit = sdl3.SDL_GPUBlitInfo(
             load_op=sdl3.SDL_GPU_LOADOP_DONT_CARE, filter=sdl3.SDL_GPU_FILTER_LINEAR
         )
@@ -137,9 +155,11 @@ class SDL3GPURenderer(Renderer):
                 "_depth_target",
                 "_post_target",
                 "_ui_target",
+                "_hud_target",
                 "_font_sampler",
                 "_index_binding",
                 "_text_binding",
+                "_hud_text_binding",
                 "_blit",
             )
         }
@@ -207,7 +227,7 @@ class SDL3GPURenderer(Renderer):
             ),
         )
 
-    def _describe_text(self, vs, fs) -> sdl3.SDL_GPUGraphicsPipelineCreateInfo:
+    def _describe_text(self, vs, fs, fmt: int) -> sdl3.SDL_GPUGraphicsPipelineCreateInfo:
         buffers = (sdl3.SDL_GPUVertexBufferDescription * 1)(
             sdl3.SDL_GPUVertexBufferDescription(
                 slot=0, pitch=TEXT_FLOATS * 4, input_rate=sdl3.SDL_GPU_VERTEXINPUTRATE_INSTANCE
@@ -233,7 +253,7 @@ class SDL3GPURenderer(Renderer):
             primitive_type=sdl3.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
             rasterizer_state=sdl3.SDL_GPURasterizerState(cull_mode=sdl3.SDL_GPU_CULLMODE_NONE),
             target_info=sdl3.SDL_GPUGraphicsPipelineTargetInfo(
-                color_target_descriptions=_color_targets(self.ctx.swapchain_format, premultiplied),
+                color_target_descriptions=_color_targets(fmt, premultiplied),
                 num_color_targets=1,
             ),
         )
@@ -299,6 +319,7 @@ class SDL3GPURenderer(Renderer):
         self._draws.clear()
         self._clip_rect[:] = self._clip_off
         self._text.clear()
+        self._hud_text.clear()
         self._chain = None
         return not (sdl3.SDL_GetWindowFlags(self.ctx.window) & sdl3.SDL_WINDOW_MINIMIZED)
 
@@ -351,8 +372,14 @@ class SDL3GPURenderer(Renderer):
         *,
         size: float = 16.0,
         color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
+        overlay: bool = False,
     ) -> None:
-        self._text.add_shadowed(text, x, y, size, color)
+        if overlay:
+            self._text.add_shadowed(text, x, y, size, color)
+        else:  # into the linear HDR scene: decode the display colour, lift it over the shoulder
+            r, g, b, a = color
+            linear = (r**2.2 * HUD_GAIN, g**2.2 * HUD_GAIN, b**2.2 * HUD_GAIN, a)
+            self._hud_text.add_shadowed(text, x, y, size, linear)
 
     def _update_camera(self, aspect: float) -> None:
         cam = self._camera
@@ -378,6 +405,8 @@ class SDL3GPURenderer(Renderer):
         staged = [(self._streams[sid], n) for sid, n in upload_counts.items()]
         if self._text.count:
             staged.append((self._text_buffer, self._text.count))
+        if self._hud_text.count:
+            staged.append((self._hud_text_buffer, self._hud_text.count))
         if staged:
             for buffer, n in staged:
                 stats.uploaded_bytes += buffer.stage(n)
@@ -440,6 +469,23 @@ class SDL3GPURenderer(Renderer):
                 stats.instances += count
         sdl3.SDL_EndGPURenderPass(scene)
 
+        # 3b. Game UI text into the scene image, so the post chain (tonemap, CRT) treats it like
+        # everything else on the screen.
+        if self._hud_text.count:
+            self._screen_uniforms[0], self._screen_uniforms[1] = out_w, out_h
+            self._hud_target.texture = self.targets.color
+            hud = sdl3.SDL_BeginGPURenderPass(cmd, self._refs["_hud_target"], 1, None)
+            sdl3.SDL_BindGPUGraphicsPipeline(hud, self.pipelines.get("text_scene"))
+            sdl3.SDL_BindGPUVertexBuffers(hud, 0, self._refs["_hud_text_binding"], 1)
+            sdl3.SDL_BindGPUFragmentSamplers(hud, 0, self._refs["_font_sampler"], 1)
+            sdl3.SDL_PushGPUVertexUniformData(
+                cmd, 0, self._screen_uniforms_ptr, self._screen_uniforms.nbytes
+            )
+            sdl3.SDL_DrawGPUPrimitives(hud, 6, self._hud_text.count, 0, 0)
+            sdl3.SDL_EndGPURenderPass(hud)
+            stats.render_passes += 1
+            stats.draw_calls += 1
+
         # 4. Post chain; the last pass of the last effect writes `final`.
         self._post_chain(cmd, final, (scene_w, scene_h), (out_w, out_h))
 
@@ -458,7 +504,7 @@ class SDL3GPURenderer(Renderer):
             sdl3.SDL_EndGPURenderPass(ui)
             stats.render_passes += 1
             stats.draw_calls += 1
-            stats.glyphs = self._text.count
+        stats.glyphs = self._text.count + self._hud_text.count
 
         # 6. Submit (or finish the capture, which also presents).
         if capture is not None:
@@ -599,6 +645,7 @@ class SDL3GPURenderer(Renderer):
             if stream is not None:
                 stream.release()
         self._text_buffer.release()
+        self._hud_text_buffer.release()
         for vb, ib, _ in self._meshes:
             sdl3.SDL_ReleaseGPUBuffer(dev, vb)
             sdl3.SDL_ReleaseGPUBuffer(dev, ib)

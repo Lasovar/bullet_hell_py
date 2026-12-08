@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from bullethell.core.input import Action, InputState
 from bullethell.render.renderer import Renderer
-from bullethell.render.text import GLYPH_PX, pixel_scale
+from bullethell.render.text import GLYPH_PX, ui_pixel
 from bullethell.scenes.scene import Scene
 
 
@@ -23,7 +23,7 @@ class PauseScene(Scene):
 
     def render(self, renderer: Renderer, alpha: float) -> None:
         width, height = renderer.size
-        unit = GLYPH_PX * pixel_scale(height)
+        unit = GLYPH_PX * ui_pixel(height)  # one glyph = 8 scanlines
         big, small = unit * 4, unit
         renderer.draw_text(
             self.TITLE,

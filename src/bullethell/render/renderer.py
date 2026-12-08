@@ -146,8 +146,11 @@ class Renderer(ABC):
         *,
         size: float = 16.0,
         color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
+        overlay: bool = False,
     ) -> None:
-        """UI layer, drawn after post-processing. Position in pixels from the top-left."""
+        """Text at pixel (x, y) from the top-left. Game UI (the default) is drawn into the scene
+        before post-processing, so it looks like part of the screen; ``overlay`` text (dev
+        tools) goes on top of the finished frame, crisp."""
 
     @abstractmethod
     def end_frame(self) -> None:

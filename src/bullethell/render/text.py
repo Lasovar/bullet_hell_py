@@ -102,6 +102,16 @@ class TextBatch:
         self.add(text, x, y, size, color)
 
 
+#: Game UI is laid out on a 240-line screen, matching the CRT signal: one UI pixel is one
+#: scanline, so an 8 px glyph spans 8 scanlines and every font pixel lands on a line.
+UI_LINES = 240
+
+
+def ui_pixel(output_height: int) -> float:
+    """Output pixels per UI pixel (one scanline of the 240-line UI screen)."""
+    return output_height / UI_LINES
+
+
 def pixel_scale(output_height: int) -> int:
     """Integer magnification for the 8 px font so UI text stays crisp and about 1/55 of the screen
     height (2x at ~900 px, 3x at 1440 px, 5x at 2160 px)."""

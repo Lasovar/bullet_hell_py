@@ -32,7 +32,9 @@ class DevOverlay:
             self._next_refresh = now + REFRESH_S
         renderer = game.services.renderer
         size = GLYPH_PX * pixel_scale(renderer.size[1])
-        renderer.draw_text(self._text, size * 0.75, size * 0.75, size=size, color=COLOR)
+        renderer.draw_text(
+            self._text, size * 0.75, size * 0.75, size=size, color=COLOR, overlay=True
+        )
 
     @staticmethod
     def compose(game: Game) -> str:

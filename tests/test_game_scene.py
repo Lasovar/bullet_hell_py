@@ -63,7 +63,9 @@ class FakeRenderer(Renderer):
     def draw_particles(self, pool) -> None: ...
     def post_process(self, chain) -> None: ...
 
-    def draw_text(self, text, x, y, *, size=16.0, color=(1.0, 1.0, 1.0, 1.0)) -> None:
+    def draw_text(
+        self, text, x, y, *, size=16.0, color=(1.0, 1.0, 1.0, 1.0), overlay=False
+    ) -> None:
         self.text.append(text)
 
     def end_frame(self) -> None: ...
