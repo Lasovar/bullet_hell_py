@@ -26,11 +26,18 @@ def load_font_atlas(path: Path = FONT_PATH) -> np.ndarray:
 
 
 class TextBatch:
-    """Glyph quads for one frame, laid out with NumPy (no per-character Python loop)."""
+    """Glyph quads for one frame, laid out with NumPy (no per-character Python loop).
+
+    Layouts are cached by their arguments: a HUD redraws mostly the same strings every frame, and
+    a cache hit is one row copy instead of a dozen small NumPy calls.
+    """
+
+    CACHE_LIMIT = 512
 
     def __init__(self, capacity: int = 8192) -> None:
         self.array = np.zeros((capacity, TEXT_FLOATS), dtype=np.float32)
         self.count = 0
+        self._cache: dict[tuple, np.ndarray] = {}
 
     def clear(self) -> None:
         self.count = 0
@@ -45,25 +52,41 @@ class TextBatch:
         line_spacing: float = 1.25,
     ) -> None:
         """Lay out ``text`` (ASCII, ``\\n`` for new lines) with its top-left at pixel (x, y)."""
+        key = (text, x, y, size, tuple(color), line_spacing)
+        rows = self._cache.get(key)
+        if rows is None:
+            rows = self._layout(text, x, y, size, color, line_spacing)
+            if len(self._cache) >= self.CACHE_LIMIT:
+                self._cache.clear()
+            self._cache[key] = rows
+        n = min(len(rows), self.array.shape[0] - self.count)
+        if n > 0:
+            self.array[self.count : self.count + n] = rows[:n]
+            self.count += n
+
+    @staticmethod
+    def _layout(
+        text: str,
+        x: float,
+        y: float,
+        size: float,
+        color: tuple[float, float, float, float],
+        line_spacing: float,
+    ) -> np.ndarray:
         codes = np.frombuffer(text.encode("ascii", "replace"), dtype=np.uint8)
-        if codes.size == 0:
-            return
         newline = codes == 10
         index = np.arange(codes.size)
         line = np.cumsum(newline) - newline
-        line_start = np.maximum.accumulate(np.where(newline, index + 1, 0))
+        line_start = np.maximum.accumulate(np.where(newline, index + 1, 0)) if codes.size else index
         column = index - line_start
         visible = (codes > 32) & (codes < 128)
-        n = min(int(visible.sum()), self.array.shape[0] - self.count)
-        if n <= 0:
-            return
-        rows = self.array[self.count : self.count + n]
-        rows[:, 0] = x + column[visible][:n] * size
-        rows[:, 1] = y + line[visible][:n] * size * line_spacing
+        rows = np.empty((int(visible.sum()), TEXT_FLOATS), dtype=np.float32)
+        rows[:, 0] = x + column[visible] * size
+        rows[:, 1] = y + line[visible] * size * line_spacing
         rows[:, 2] = size
-        rows[:, 3] = codes[visible][:n]
+        rows[:, 3] = codes[visible]
         rows[:, 4:8] = color
-        self.count += n
+        return rows
 
     def add_shadowed(
         self,
