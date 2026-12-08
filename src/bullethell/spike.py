@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from bullethell.core.frame_stats import FrameStats
 from bullethell.render.camera import Camera
 from bullethell.render.sdl3.context import GpuContext
 from bullethell.render.sdl3.sdl import sdl3
@@ -82,26 +83,47 @@ def run_spike(args: argparse.Namespace) -> None:
     print(ctx.describe())
     field = OrbitField(args.count)
     renderer = SpikeRenderer(ctx, field.instances, Camera(), CRTSettings())
+    print(
+        f"{field.count} instanced cubes, depth {renderer.targets.depth_format_name}, "
+        "scene RGBA16F -> CRT -> swapchain. Esc quits."
+    )
     capture_at = (args.frames - 1 if args.frames else 120) if args.capture else -1
+    stats = FrameStats()
+    clock = time.perf_counter
 
     event = sdl3.SDL_Event()
     event_ref = ctypes.byref(event)
     frame, running = 0, True
-    start = time.perf_counter()
+    start = last = clock()
     while running:
+        frame_start = clock()
         while sdl3.SDL_PollEvent(event_ref):
             if event.type == sdl3.SDL_EVENT_QUIT or (
                 event.type == sdl3.SDL_EVENT_KEY_DOWN and event.key.key == sdl3.SDLK_ESCAPE
             ):
                 running = False
-        now = time.perf_counter() - start
+        now = frame_start - start
         field.update(now)
+        t_update = clock()
         if frame == capture_at:
             renderer.capture_next_frame(Path(args.capture))
         renderer.render(field.count, now)
+        t_render = clock()
+
+        wait = renderer.acquire_wait
+        if frame > 0:  # frame time = start-to-start, so the first frame has none
+            stats.record(
+                (frame_start - last) * 1000.0,
+                (t_update - frame_start) * 1000.0,
+                (t_render - t_update - wait) * 1000.0,
+                wait * 1000.0,
+            )
+        last = frame_start
         frame += 1
         if args.frames and frame >= args.frames:
             running = False
     renderer.close()
     ctx.close()
-    print(f"ran {frame} frames")
+    if renderer.targets.width:
+        print(f"render size {renderer.targets.width}x{renderer.targets.height} px")
+    print(stats.summary())
