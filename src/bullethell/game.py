@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from bullethell.assets.meshes import MeshLibrary
 from bullethell.core.clock import FixedStepClock
 from bullethell.core.events import EventPump
 from bullethell.core.frame_stats import FrameStats
@@ -40,6 +41,7 @@ class Services:
     """Everything a scene may use. Passed explicitly; no other global mutable state."""
 
     renderer: Renderer
+    meshes: MeshLibrary
     input: InputState
     clock: FixedStepClock
     rng: np.random.Generator  # gameplay RNG: seeded, so a run is reproducible
@@ -59,6 +61,7 @@ class Game:
         self.crt = CRTEffect()
         self.services = Services(
             renderer=renderer,
+            meshes=MeshLibrary(renderer),
             input=input,
             clock=FixedStepClock(),
             rng=np.random.default_rng(settings.seed),
@@ -70,9 +73,9 @@ class Game:
         self.overlay = DevOverlay(visible=settings.dev)
         self.watcher = None
         if settings.dev:
-            from bullethell.assets.watcher import ShaderWatcher
+            from bullethell.assets.watcher import AssetWatcher
 
-            self.watcher = ShaderWatcher()
+            self.watcher = AssetWatcher()
         self.stats = FrameStats(print_every_second=settings.dev)
         self.ticks_last_frame = 0
         print(renderer.describe())
@@ -109,8 +112,11 @@ class Game:
                 break
             if self.watcher is not None:
                 rebuilt = self.watcher.poll(t_start)
-                if rebuilt:
-                    renderer.reload_shaders(rebuilt)
+                if rebuilt.shaders:
+                    renderer.reload_shaders(rebuilt.shaders)
+                if rebuilt.meshes:
+                    reloaded = s.meshes.reload(rebuilt.meshes)
+                    print(f"mesh reload: {', '.join(reloaded) or 'none in use'}")
             t_events = now()
 
             real_dt = t_start - last if last is not None else 0.0
