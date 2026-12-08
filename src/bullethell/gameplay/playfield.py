@@ -8,7 +8,7 @@ from dataclasses import dataclass
 @dataclass(slots=True, frozen=True)
 class Playfield:
     """World units. The field (102 x 66) is where the player can fly; the camera fits it to the
-    screen under a one-line HUD strip, with room around it. The tilted camera shows more of the
+    screen under the HUD strip, with room around it. The tilted camera shows more of the
     plane than the field (a trapezoid, wider at the top): ``view`` covers what a 16:9 or 16:10
     screen shows. Bullets and enemies fly on past the field's edge and are removed ``margin``
     beyond the view, off screen; enemies can only be hit inside the view. Fixed numbers, not
@@ -16,7 +16,7 @@ class Playfield:
 
     half_width: float = 51.0
     half_height: float = 33.0
-    view: tuple[float, float, float, float] = (-69.0, -38.0, 69.0, 46.0)  # xmin ymin xmax ymax
+    view: tuple[float, float, float, float] = (-73.0, -38.0, 73.0, 49.0)  # xmin ymin xmax ymax
     margin: float = 3.0
 
     @property

@@ -40,7 +40,7 @@ BRACKET = 10  # corner bracket arm length, voxels
 #: Camera framing (NDC margins): the field fits under the HUD strip with room around it.
 CAMERA_BOTTOM, CAMERA_SIDE = 0.05, 0.05
 #: HUD strip above the field (UI pixels of the 240-line screen, see ``render.text``).
-HUD_STRIP = 16
+HUD_STRIP = 26  # two rows of text (ui.hud)
 #: Player rows: ship, hitbox core, two engine flames.
 SHIP, CORE, FLAMES = 0, 1, 2
 #: Hot red, stands out on the pale hull and from every bullet. Bright through its colour (HDR),

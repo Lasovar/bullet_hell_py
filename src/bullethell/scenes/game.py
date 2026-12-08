@@ -11,17 +11,16 @@ from bullethell.gameplay.levels import LEVELS, STAGES
 from bullethell.gameplay.world import World
 from bullethell.render.post.crt import CRTEffect
 from bullethell.render.renderer import Renderer
-from bullethell.render.text import GLYPH_PX, ui_pixel
 from bullethell.scenes.game_over import GameOverScene
 from bullethell.scenes.pause import PauseScene
 from bullethell.scenes.scene import Scene
 from bullethell.scenes.world_view import WorldView
+from bullethell.ui.hud import Hud
+from bullethell.ui.widget import Canvas
 
 if TYPE_CHECKING:
     from bullethell.game import Services
 
-LABEL = (0.55, 0.62, 1.0, 1.0)
-VALUE = (1.0, 0.95, 0.55, 1.0)
 HIT_PULSE = 10.0  # ticks: decay time of the impact blur and aberration
 HIT_SHAKE = 0.7  # trauma added when the player is hit
 DEATH_SHAKE = 1.0  # ... and when it was the last ship
@@ -50,6 +49,7 @@ class GameScene(Scene):
         self.world = World(s.settings.seed, STAGES[self.stage])
         shake = "shake" not in s.settings.effects_off
         self.view = WorldView(s.renderer, s.meshes, self.world, shake=shake)
+        self.hud = Hud(self.world, s.scores)
         self._hit_tick: int | None = None  # tick of the last hit on the player
 
     def restart(self) -> None:
@@ -143,39 +143,7 @@ class GameScene(Scene):
         self._draw_hud(renderer)
 
     def _draw_hud(self, renderer: Renderer) -> None:
-        """One line above the field: score and grazes on the left, stage and lives on the right.
-        Sized in UI pixels (one glyph = 8 scanlines of the CRT)."""
-        world = self.world
-        width, height = renderer.size
-        u = ui_pixel(height)
-        glyph = GLYPH_PX * u
-        y = 4.0 * u
-        left = [("SCORE ", LABEL), (f"{world.score:09d}", VALUE), ("  GRAZE ", LABEL),
-                (f"{world.grazes}", VALUE)]  # fmt: skip
-        stage = f"{world.loop + 1}-{world.level + 1}"
-        right = [("STAGE ", LABEL), (stage, VALUE), ("  LIVES ", LABEL),
-                 (f"{world.player.lives}", VALUE)]  # fmt: skip
-        self._draw_runs(renderer, left, 12.0 * u, y, glyph)
-        right_width = sum(len(text) for text, _ in right) * glyph
-        self._draw_runs(renderer, right, width - 12.0 * u - right_width, y, glyph)
-
-        if world.banner is not None:
-            text, big = world.banner[0], glyph * 3.0
-            renderer.draw_text(
-                text, (width - len(text) * big) / 2.0, height * 0.4, size=big, color=VALUE
-            )
-
-    @staticmethod
-    def _draw_runs(
-        renderer: Renderer,
-        runs: list[tuple[str, tuple[float, float, float, float]]],
-        x: float,
-        y: float,
-        glyph: float,
-    ) -> None:
-        for text, color in runs:
-            renderer.draw_text(text, x, y, size=glyph, color=color)
-            x += len(text) * glyph
+        self.hud.draw(Canvas(renderer), self.world.tick / 60.0)
 
     def debug_counts(self) -> dict[str, int]:
         w = self.world
