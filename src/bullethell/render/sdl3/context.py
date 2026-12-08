@@ -89,6 +89,15 @@ class GpuContext:
         mode = self.present_mode_name
         return f"SDL {version}, GPU driver {self.driver}, shaders {fmt}, present {mode}"
 
+    def display_info(self) -> tuple[str, float, float]:
+        """(display name, refresh rate in Hz, pixel density) for the display showing the window."""
+        display = sdl3.SDL_GetDisplayForWindow(self.window)
+        mode = sdl3.SDL_GetCurrentDisplayMode(display)
+        name = sdl3.SDL_GetDisplayName(display)
+        refresh = float(mode.contents.refresh_rate) if mode else 0.0
+        density = float(sdl3.SDL_GetWindowPixelDensity(self.window))
+        return (name.decode() if name else "?"), refresh, density
+
     def close(self) -> None:
         sdl3.SDL_WaitForGPUIdle(self.device)
         sdl3.SDL_ReleaseWindowFromGPUDevice(self.device, self.window)

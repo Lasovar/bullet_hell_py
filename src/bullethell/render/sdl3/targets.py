@@ -31,7 +31,8 @@ _SCENE_USAGE = sdl3.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | sdl3.SDL_GPU_TEXTUREUSAG
 
 
 class RenderTargets:
-    """HDR scene color (RGBA16F) + depth, matching the swapchain's pixel size."""
+    """HDR scene colour (RGBA16F) + depth + two RGBA16F post ping-pong targets, all at the scene
+    resolution (swapchain size x render scale)."""
 
     def __init__(self, ctx: GpuContext) -> None:
         self._device = ctx.device
@@ -44,6 +45,7 @@ class RenderTargets:
         self.width = self.height = 0
         self.color: ctypes._Pointer | None = None
         self.depth: ctypes._Pointer | None = None
+        self.post: list[ctypes._Pointer] = []
 
     def _texture(self, fmt: int, usage: int, width: int, height: int) -> ctypes._Pointer:
         info = sdl3.SDL_GPUTextureCreateInfo(
@@ -67,13 +69,15 @@ class RenderTargets:
         self.release()
         self.width, self.height = width, height
         self.color = self._texture(SCENE_FORMAT, _SCENE_USAGE, width, height)
+        self.post = [self._texture(SCENE_FORMAT, _SCENE_USAGE, width, height) for _ in range(2)]
         self.depth = self._texture(
             self.depth_format, sdl3.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, width, height
         )
         return True
 
     def release(self) -> None:
-        for texture in (self.color, self.depth):
+        for texture in (self.color, self.depth, *self.post):
             if texture:
                 sdl3.SDL_ReleaseGPUTexture(self._device, texture)
         self.color = self.depth = None
+        self.post = []

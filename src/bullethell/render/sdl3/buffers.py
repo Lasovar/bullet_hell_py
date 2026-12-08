@@ -47,9 +47,9 @@ def upload_static(ctx: GpuContext, usage: int, array: np.ndarray) -> ctypes._Poi
 class InstanceBuffer:
     """A GPU vertex buffer that mirrors a preallocated float32 array, one row per instance.
 
-    The array is the source of truth (a pool's instance view); ``upload`` copies its first
-    ``count`` rows with a single memmove and one copy-pass command. Both the transfer buffer and the
-    GPU buffer are cycled, so frames in flight never stall on each other.
+    The array is the source of truth (a pool's instance view). Each frame ``stage`` copies its first
+    ``count`` rows with a single memmove and ``record`` adds one command to the frame's copy pass.
+    Both the transfer buffer and the GPU buffer are cycled, so frames in flight never stall.
     """
 
     def __init__(self, ctx: GpuContext, array: np.ndarray) -> None:
@@ -77,18 +77,64 @@ class InstanceBuffer:
         self._src_ref = ctypes.byref(self._src)
         self._region_ref = ctypes.byref(self._region)
 
-    def upload(self, cmd: ctypes._Pointer, count: int) -> None:
+    def stage(self, count: int) -> int:
+        """Copy the first ``count`` rows into the (cycled) transfer buffer; returns bytes staged."""
         nbytes = min(count, self.capacity) * self.row_bytes
-        if nbytes == 0:
-            return
-        dst = sdl3.SDL_MapGPUTransferBuffer(self._device, self._transfer, True)
-        ctypes.memmove(dst, self._src_ptr, nbytes)
-        sdl3.SDL_UnmapGPUTransferBuffer(self._device, self._transfer)
+        if nbytes:
+            dst = sdl3.SDL_MapGPUTransferBuffer(self._device, self._transfer, True)
+            ctypes.memmove(dst, self._src_ptr, nbytes)
+            sdl3.SDL_UnmapGPUTransferBuffer(self._device, self._transfer)
         self._region.size = nbytes
-        copy = sdl3.SDL_BeginGPUCopyPass(cmd)
-        sdl3.SDL_UploadToGPUBuffer(copy, self._src_ref, self._region_ref, True)
-        sdl3.SDL_EndGPUCopyPass(copy)
+        return nbytes
+
+    def record(self, copy_pass: ctypes._Pointer) -> None:
+        """Record the GPU-side copy of what ``stage`` put in the transfer buffer."""
+        if self._region.size:
+            sdl3.SDL_UploadToGPUBuffer(copy_pass, self._src_ref, self._region_ref, True)
 
     def release(self) -> None:
         sdl3.SDL_ReleaseGPUTransferBuffer(self._device, self._transfer)
         sdl3.SDL_ReleaseGPUBuffer(self._device, self.buffer)
+
+
+def upload_texture_r8(ctx: GpuContext, image: np.ndarray) -> ctypes._Pointer:
+    """Create a sampled R8_UNORM texture from an ``(H, W)`` uint8 array (load time only)."""
+    data = np.ascontiguousarray(image, dtype=np.uint8)
+    height, width = data.shape
+    dev = ctx.device
+    texture = sdl3.SDL_CreateGPUTexture(
+        dev,
+        sdl3.SDL_GPUTextureCreateInfo(
+            type=sdl3.SDL_GPU_TEXTURETYPE_2D,
+            format=sdl3.SDL_GPU_TEXTUREFORMAT_R8_UNORM,
+            usage=sdl3.SDL_GPU_TEXTUREUSAGE_SAMPLER,
+            width=width,
+            height=height,
+            layer_count_or_depth=1,
+            num_levels=1,
+        ),
+    )
+    check(texture, "SDL_CreateGPUTexture(R8)")
+    transfer = sdl3.SDL_CreateGPUTransferBuffer(
+        dev,
+        sdl3.SDL_GPUTransferBufferCreateInfo(
+            usage=sdl3.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size=data.nbytes
+        ),
+    )
+    check(transfer, "SDL_CreateGPUTransferBuffer(texture)")
+    ctypes.memmove(
+        sdl3.SDL_MapGPUTransferBuffer(dev, transfer, False), data.ctypes.data, data.nbytes
+    )
+    sdl3.SDL_UnmapGPUTransferBuffer(dev, transfer)
+    cmd = sdl3.SDL_AcquireGPUCommandBuffer(dev)
+    copy = sdl3.SDL_BeginGPUCopyPass(cmd)
+    sdl3.SDL_UploadToGPUTexture(
+        copy,
+        sdl3.SDL_GPUTextureTransferInfo(transfer_buffer=transfer, pixels_per_row=width),
+        sdl3.SDL_GPUTextureRegion(texture=texture, w=width, h=height, d=1),
+        False,
+    )
+    sdl3.SDL_EndGPUCopyPass(copy)
+    check(sdl3.SDL_SubmitGPUCommandBuffer(cmd), "SDL_SubmitGPUCommandBuffer")
+    sdl3.SDL_ReleaseGPUTransferBuffer(dev, transfer)
+    return texture
