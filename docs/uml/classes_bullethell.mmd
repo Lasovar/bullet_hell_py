@@ -213,6 +213,7 @@ classDiagram
   }
   style DroneSquad fill:#EEDD88
   class Effects {
+    flashes : list[tuple[float, float, int, float]]
     meshes
     pool
     rng
@@ -221,6 +222,7 @@ classDiagram
     draw(renderer: Renderer, alpha: float) None
     shatter(mesh: str, pose: np.ndarray, velocity: tuple[float, float], how: Shatter) int
     step(world: World) None
+    write_lights(lights: np.ndarray, alpha: float) int
   }
   style Effects fill:#EEDD88
   class Emitter {
@@ -357,11 +359,14 @@ classDiagram
   class Grunt {
     BANK : float
     MAX_BANK : float
+    RETURN : int
     duration : int
     escaped : bool
     fire_at : tuple
     max_hp : float
     mesh : str
+    passes : NoneType
+    passes_flown : int
     path : tuple
     pattern : NoneType
     points : int
@@ -805,6 +810,7 @@ classDiagram
     hold(level: float) None
     kick(level: float) None
     offset(t: float) tuple[float, float]
+    punch(amount: float, t: float) None
     tick(dt: float) None
   }
   style ScreenShake fill:#AAAA00
@@ -922,7 +928,7 @@ classDiagram
   class Turret {
     enter : int
     escaped : bool
-    hold : int
+    hold : NoneType
     hold_y : float
     hp
     max_hp : float
