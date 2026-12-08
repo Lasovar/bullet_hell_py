@@ -33,6 +33,22 @@
         "build/shaders/fullscreen.vert.json"
       ]
     },
+    "text.frag": {
+      "hash": "ca1c559ed25ff412ac1ab21e7e8fb4a13684222c17fa4b4850e33d2e6a99a74c",
+      "outputs": [
+        "build/shaders/text.frag.spv",
+        "build/shaders/text.frag.msl",
+        "build/shaders/text.frag.json"
+      ]
+    },
+    "text.vert": {
+      "hash": "4b340db642bb560cdedf99a778e31294b82452803e6ac695835f1a8e0f763948",
+      "outputs": [
+        "build/shaders/text.vert.spv",
+        "build/shaders/text.vert.msl",
+        "build/shaders/text.vert.json"
+      ]
+    },
     "tonemap.frag": {
       "hash": "4d4a150a3dcaf89d965552a657d33a2d60feff679d2a514cb442727ad3490e26",
       "outputs": [
