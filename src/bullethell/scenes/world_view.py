@@ -114,6 +114,8 @@ class WorldView:
 
         self.camera = Camera()
         self._aspect = 0.0
+        self._clip_rows: list[list[float]] = []
+        self.player_uv = (0.5, 0.5)  # the ship on screen this frame (post effects' focus)
         self.background = BackgroundParams()
         self.flash = 0.0  # warp flash this frame (the scene hands it to the post chain)
         self.lighting = Lighting(point_count=1)
@@ -140,16 +142,27 @@ class WorldView:
                 bottom=CAMERA_BOTTOM,
                 side=CAMERA_SIDE,
             )
+            # Rows x, y, w of the view-projection: the player's screen position per frame in
+            # plain float math.
+            self._clip_rows = self.camera.view_proj(aspect)[[0, 1, 3]].tolist()
             self._aspect = aspect
 
     def render(self, renderer: Renderer, alpha: float) -> None:
         world = self.world
         width, height = renderer.size
-        self.fit_camera(width / max(height, 1))
+        aspect = width / max(height, 1)
+        self.fit_camera(aspect)
         renderer.set_camera(self.camera)
         self._update_background(alpha)
         pose = world.player.pose(alpha)
         x, y, thrust = pose[0], pose[1], pose[5]
+        (ax, ay, _, at), (bx, by, _, bt), (wx, wy, _, wt) = self._clip_rows
+        x, y = float(x), float(y)
+        w = wx * x + wy * y + wt
+        self.player_uv = (
+            0.5 + 0.5 * (ax * x + ay * y + at) / w,
+            0.5 - 0.5 * (bx * x + by * y + bt) / w,
+        )
         flicker = math.sin((world.tick + alpha) / 60.0 * 23.0)
         light = self.lighting.point_lights[0]  # set_lighting copies: update lights first
         light[:3] = x, y - 3.0, 1.5

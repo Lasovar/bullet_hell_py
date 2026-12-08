@@ -3,15 +3,18 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from bullethell.assets.meshes import MeshLibrary
 from bullethell.core.clock import FixedStepClock
 from bullethell.core.input import Action, InputState
 from bullethell.game import Services, Settings
+from bullethell.gameplay.emitters import Point
+from bullethell.gameplay.patterns import Ring
+from bullethell.gameplay.player import Player
 from bullethell.gameplay.styles import PINK_ORB
 from bullethell.gameplay.warp import Warp
 from bullethell.render.post.effect import PostChain
-from bullethell.render.post.tonemap import TonemapEffect
 from bullethell.render.renderer import InstanceStream, MeshHandle, Renderer, RenderStats
 from bullethell.scenes.game import GameScene
 from bullethell.scenes.game_over import GameOverScene
@@ -88,7 +91,9 @@ class FakeRenderer(Renderer):
     def close(self) -> None: ...
 
 
-def make_services(renderer: FakeRenderer, post: PostChain | None = None) -> Services:
+def make_services(
+    renderer: FakeRenderer, post: PostChain | None = None, settings: Settings | None = None
+) -> Services:
     return Services(
         renderer=renderer,
         meshes=MeshLibrary(renderer),
@@ -97,7 +102,7 @@ def make_services(renderer: FakeRenderer, post: PostChain | None = None) -> Serv
         rng=np.random.default_rng(0),
         scenes=SceneManager(),
         post=post or PostChain([]),
-        settings=Settings(),
+        settings=settings or Settings(),
     )
 
 
@@ -149,8 +154,8 @@ def test_game_over_then_retry_starts_a_fresh_run_and_frees_old_streams() -> None
 
 def test_the_sky_scrolls_streaks_and_switches_under_the_warp_flash() -> None:
     renderer = FakeRenderer()
-    tonemap = TonemapEffect()
-    services = make_services(renderer, PostChain([tonemap]))
+    services = make_services(renderer)
+    signals = services.post.signals
     scene = GameScene(services, "warp")
     services.scenes.push(scene)
     services.scenes.apply_pending()
@@ -158,8 +163,9 @@ def test_the_sky_scrolls_streaks_and_switches_under_the_warp_flash() -> None:
     for _ in range(150 + Warp.DURATION + 5):  # cruise, then a whole warp to level 2
         services.scenes.update(services.input)
         renderer.begin_frame()
+        signals.reset()
         services.scenes.render(renderer, 0.5)
-        frames.append((*renderer.backgrounds[-1], tonemap.flash))
+        frames.append((*renderer.backgrounds[-1], signals.flash, signals.warp))
     scrolls = [f[1] for f in frames]
     assert scrolls == sorted(scrolls) and scrolls[-1] > scrolls[0]
     assert frames[0][0] == SKIES["violet"] and frames[-1][0] == SKIES["ember"]
@@ -167,3 +173,44 @@ def test_the_sky_scrolls_streaks_and_switches_under_the_warp_flash() -> None:
     assert frames[switch][4] > 0.9  # hidden by the flash
     assert max(f[2] for f in frames) > 20 * frames[0][2]  # trails stretch into streaks
     assert max(f[3] for f in frames) == 1.0 and frames[-1][3] == 0.0
+    assert [f[5] for f in frames] == [f[3] for f in frames]  # post effects see the same warp
+
+
+def hit_player(services: Services, scene: GameScene) -> None:
+    """Step until the player has been hit once (an orb parked on the hitbox)."""
+    world = scene.world
+    for _ in range(600):
+        p = world.player
+        if p.lives < Player.LIVES:
+            return
+        world.fire(Point(p.x, p.hit_y), Ring(count=1, bursts=1, speed=0.0))
+        services.scenes.update(services.input)
+    raise AssertionError("the player was never hit")
+
+
+def test_a_hit_pulses_the_post_effects() -> None:
+    renderer = FakeRenderer()
+    services = make_services(renderer)
+    signals = services.post.signals
+    scene = GameScene(services, "stage1")
+    services.scenes.push(scene)
+    services.scenes.apply_pending()
+    services.scenes.render(renderer, 1.0)
+    assert signals.hit == 0.0
+    assert signals.focus == scene.view.player_uv
+    x, y = signals.focus
+    p = scene.world.player
+    ndc = scene.view.camera.project(np.array([[p.x, p.y, 0.0]]), 1280 / 720)[0]
+    assert (x, y) == pytest.approx((0.5 + 0.5 * ndc[0], 0.5 - 0.5 * ndc[1]), abs=1e-5)
+    assert 0.3 < x < 0.7 and 0.6 < y < 1.0  # the ship sits low and centred on screen
+    hit_player(services, scene)
+    signals.reset()
+    services.scenes.render(renderer, 1.0)
+    pulse = signals.hit
+    assert pulse > 0.8
+    for _ in range(90):  # 1.5 s later the pulse is gone
+        scene.world.step(InputState({}))
+        scene._react(scene.world)
+    signals.reset()
+    services.scenes.render(renderer, 1.0)
+    assert signals.hit == 0.0

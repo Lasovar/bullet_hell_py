@@ -13,6 +13,24 @@ E = TypeVar("E", bound="PostEffect")
 #: Input name meaning "the image entering this effect" (scene, or the previous effect's output).
 SOURCE = "source"
 
+#: Effects the player can switch off (``--no``, later the options menu): ``PostEffect.option``s.
+EFFECT_OPTIONS = ("bloom", "blur", "aberration", "crt")
+
+
+@dataclass(slots=True)
+class PostSignals:
+    """What the game tells the post chain each frame (the scene sets these before rendering;
+    ``Game`` resets them every frame). Effects only read them."""
+
+    warp: float = 0.0  # 0..1 warp amount (directional blur, aberration, bloom boost)
+    flash: float = 0.0  # 0..1 white flash (tonemap)
+    hit: float = 0.0  # 0..1 impact pulse (radial blur, aberration)
+    focus: tuple[float, float] = (0.5, 0.5)  # player's screen uv: blur centre, kept sharp
+
+    def reset(self) -> None:
+        self.warp = self.flash = self.hit = 0.0
+        self.focus = (0.5, 0.5)
+
 
 @dataclass(slots=True, frozen=True)
 class PostPass:
@@ -34,9 +52,20 @@ class PostEffect(ABC):
     """
 
     passes: ClassVar[tuple[PostPass, ...]]
+    #: Game UI text is drawn into the image entering the first active effect that sets this,
+    #: so effects from there on (bloom, tonemap, CRT) apply to it and earlier ones (blurs) do
+    #: not.
+    ui_layer: ClassVar[bool] = False
+    #: The ``EFFECT_OPTIONS`` name that switches this effect off; None: always on.
+    option: ClassVar[str | None] = None
 
     def __init__(self) -> None:
         self.enabled = True
+        self.signals = PostSignals()  # replaced by the chain's shared signals
+
+    def idle(self) -> bool:
+        """True when the effect would not change the image this frame (skipped: no passes)."""
+        return False
 
     def update(self, dt: float) -> None:  # noqa: B027 - optional hook
         """Advance time-based animation (called once per rendered frame)."""
@@ -53,13 +82,17 @@ class PostEffect(ABC):
 
 
 class PostChain:
-    """Ordered effects; disabled ones are skipped. The renderer runs the active ones in order."""
+    """Ordered effects sharing one ``PostSignals``; disabled and idle ones are skipped. The
+    renderer runs the active ones in order."""
 
     def __init__(self, effects: list[PostEffect]) -> None:
         self.effects = effects
+        self.signals = PostSignals()
+        for effect in effects:
+            effect.signals = self.signals
 
     def active(self) -> list[PostEffect]:
-        return [e for e in self.effects if e.enabled]
+        return [e for e in self.effects if e.enabled and not e.idle()]
 
     def update(self, dt: float) -> None:
         for effect in self.effects:

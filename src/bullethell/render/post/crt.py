@@ -29,6 +29,7 @@ MICRO_SLOTS = 4  # mirrors crt.frag.hlsl
 
 
 class CRTEffect(PostEffect):
+    option = "crt"
     passes = (
         PostPass("signal", "crt_signal.frag"),
         PostPass("glow_h", "blur.frag", ("signal",)),

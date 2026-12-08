@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from bullethell.core.input import Action, InputState
 from bullethell.gameplay.levels import STAGES
 from bullethell.gameplay.world import World
 from bullethell.render.post.crt import CRTEffect
-from bullethell.render.post.tonemap import TonemapEffect
 from bullethell.render.renderer import Renderer
 from bullethell.render.text import GLYPH_PX, ui_pixel
 from bullethell.scenes.game_over import GameOverScene
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 LABEL = (0.55, 0.62, 1.0, 1.0)
 VALUE = (1.0, 0.95, 0.55, 1.0)
+HIT_PULSE = 10.0  # ticks: decay time of the impact blur and aberration
 
 
 class GameScene(Scene):
@@ -35,6 +36,7 @@ class GameScene(Scene):
         s = self.services
         self.world = World(s.settings.seed, STAGES[self.stage])
         self.view = WorldView(s.renderer, s.meshes, self.world)
+        self._hit_tick: int | None = None  # tick of the last hit on the player
 
     def restart(self) -> None:
         self.view.close()
@@ -51,23 +53,31 @@ class GameScene(Scene):
         world = self.world
         world.step(input)
         self.best = max(self.best, world.score)
-        if world.events.player_hit:
-            try:
-                self.services.post.get(CRTEffect).trigger_glitch()
-            except KeyError:
-                pass
+        self._react(world)
         if world.game_over and not self._game_over_shown:
             self._game_over_shown = True
             self.services.scenes.push(GameOverScene(self.services, self))
 
+    def _react(self, world: World) -> None:
+        """Visual reactions to this tick's events: impact pulse, CRT glitch."""
+        if world.events.player_hit:
+            self._hit_tick = world.tick
+            try:
+                self.services.post.get(CRTEffect).trigger_glitch()
+            except KeyError:
+                pass
+
     def render(self, renderer: Renderer, alpha: float) -> None:
         if self.services.scenes.top is not self:
             alpha = 1.0  # paused / game over: hold the last tick
-        self.view.render(renderer, alpha)
-        try:
-            self.services.post.get(TonemapEffect).flash = self.view.flash
-        except KeyError:
-            pass
+        view = self.view
+        view.render(renderer, alpha)
+        signals = self.services.post.signals
+        signals.warp, signals.flash = view.background.warp, view.flash
+        signals.focus = view.player_uv
+        if self._hit_tick is not None:
+            age = self.world.tick - 1 + alpha - self._hit_tick
+            signals.hit = math.exp(-max(age, 0.0) / HIT_PULSE) if age < 6 * HIT_PULSE else 0.0
         self._draw_hud(renderer)
 
     def _draw_hud(self, renderer: Renderer) -> None:

@@ -541,25 +541,14 @@ class SDL3GPURenderer(Renderer):
                 stats.instances += count
         sdl3.SDL_EndGPURenderPass(scene)
 
-        # 3b. Game UI text into the scene image, so the post chain (tonemap, CRT) treats it like
-        # everything else on the screen.
-        if self._hud_text.count:
-            self._screen_uniforms[0], self._screen_uniforms[1] = out_w, out_h
-            self._hud_target.texture = self.targets.color
-            hud = sdl3.SDL_BeginGPURenderPass(cmd, self._refs["_hud_target"], 1, None)
-            sdl3.SDL_BindGPUGraphicsPipeline(hud, self.pipelines.get("text_scene"))
-            sdl3.SDL_BindGPUVertexBuffers(hud, 0, self._refs["_hud_text_binding"], 1)
-            sdl3.SDL_BindGPUFragmentSamplers(hud, 0, self._refs["_font_sampler"], 1)
-            sdl3.SDL_PushGPUVertexUniformData(
-                cmd, 0, self._screen_uniforms_ptr, self._screen_uniforms.nbytes
-            )
-            sdl3.SDL_DrawGPUPrimitives(hud, 6, self._hud_text.count, 0, 0)
-            sdl3.SDL_EndGPURenderPass(hud)
-            stats.render_passes += 1
-            stats.draw_calls += 1
-
-        # 4. Post chain; the last pass of the last effect writes `final`.
-        self._post_chain(cmd, final, (scene_w, scene_h), (out_w, out_h))
+        # 4. Post chain; the last pass of the last effect writes `final`. Game UI text goes
+        # into the image entering the first `ui_layer` effect (so the tonemap and CRT treat it
+        # like the rest of the screen, but motion blurs do not smear it), else into the scene.
+        effects = self._chain.active() if self._chain else []
+        ui_at = next((i for i, e in enumerate(effects) if e.ui_layer), -1)
+        if ui_at < 0:
+            self._draw_hud_text(cmd, self.targets.color, out_w, out_h)
+        self._post_chain(cmd, final, (scene_w, scene_h), (out_w, out_h), effects, ui_at)
 
         # 5. UI text on top of the final image.
         if self._text.count:
@@ -597,10 +586,30 @@ class SDL3GPURenderer(Renderer):
         self.stats.render_passes += 1
         self.stats.draw_calls += 1
 
-    def _post_chain(self, cmd, final, scene: tuple[int, int], output: tuple[int, int]) -> None:
+    def _draw_hud_text(self, cmd, texture, out_w: int, out_h: int) -> None:
+        """Game UI text into an HDR image (``texture``, kept: loaded and stored)."""
+        if not self._hud_text.count:
+            return
+        self._screen_uniforms[0], self._screen_uniforms[1] = out_w, out_h
+        self._hud_target.texture = texture
+        hud = sdl3.SDL_BeginGPURenderPass(cmd, self._refs["_hud_target"], 1, None)
+        sdl3.SDL_BindGPUGraphicsPipeline(hud, self.pipelines.get("text_scene"))
+        sdl3.SDL_BindGPUVertexBuffers(hud, 0, self._refs["_hud_text_binding"], 1)
+        sdl3.SDL_BindGPUFragmentSamplers(hud, 0, self._refs["_font_sampler"], 1)
+        sdl3.SDL_PushGPUVertexUniformData(
+            cmd, 0, self._screen_uniforms_ptr, self._screen_uniforms.nbytes
+        )
+        sdl3.SDL_DrawGPUPrimitives(hud, 6, self._hud_text.count, 0, 0)
+        sdl3.SDL_EndGPURenderPass(hud)
+        self.stats.render_passes += 1
+        self.stats.draw_calls += 1
+
+    def _post_chain(
+        self, cmd, final, scene: tuple[int, int], output: tuple[int, int], effects, ui_at: int
+    ) -> None:
         """Run every pass of every active effect. Each pass renders into its own cached target
-        (sized by the effect); the effect's last pass feeds the next effect."""
-        effects = self._chain.active() if self._chain else []
+        (sized by the effect); the effect's last pass feeds the next effect. Game UI text is
+        drawn into the image entering effect ``ui_at``."""
         if not effects:
             self._blit_texture(cmd, self.targets.color, *scene, final, *output)
             return
@@ -608,7 +617,9 @@ class SDL3GPURenderer(Renderer):
         seconds = time.perf_counter() - self._start
         source = self.targets.color
         last_effect = effects[-1]
-        for effect in effects:
+        for index, effect in enumerate(effects):
+            if index == ui_at:
+                self._draw_hud_text(cmd, source, *output)
             outputs: dict[str, ctypes._Pointer] = {}
             last_pass = effect.passes[-1]
             for p in effect.passes:

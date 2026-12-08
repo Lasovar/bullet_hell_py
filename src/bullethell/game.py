@@ -16,8 +16,11 @@ from bullethell.core.clock import FixedStepClock
 from bullethell.core.events import EventPump
 from bullethell.core.frame_stats import FrameStats
 from bullethell.core.input import Action, InputState, default_key_bindings
+from bullethell.render.post.aberration import ChromaticAberrationEffect
+from bullethell.render.post.bloom import BloomEffect
 from bullethell.render.post.crt import CRTEffect
 from bullethell.render.post.effect import PostChain
+from bullethell.render.post.motion import HitBlurEffect, WarpBlurEffect
 from bullethell.render.post.tonemap import TonemapEffect
 from bullethell.render.renderer import Renderer
 from bullethell.render.sdl3.context import GpuContext
@@ -35,6 +38,7 @@ class Settings:
     sandbox_count: int = 5000
     driver: str | None = None
     window: tuple[int, int] = (1280, 720)  # initial window size (points)
+    effects_off: frozenset[str] = frozenset()  # names from post.effect.EFFECT_OPTIONS
 
 
 @dataclass(slots=True)
@@ -60,6 +64,19 @@ class Game:
         renderer = SDL3GPURenderer(self.ctx, render_scale=settings.render_scale)
         input = InputState(default_key_bindings())  # noqa: A001
         self.crt = CRTEffect()
+        self.bloom = BloomEffect()
+        # Blurs before bloom: the HUD is drawn into bloom's input, so it glows and goes through
+        # the CRT like the rest of the picture but is never smeared (PLAN §6 Post chain).
+        chain = [
+            WarpBlurEffect(),
+            HitBlurEffect(),
+            ChromaticAberrationEffect(),
+            self.bloom,
+            TonemapEffect(),
+            self.crt,
+        ]
+        for effect in chain:  # switched-off effects stay in the chain, disabled
+            effect.enabled = effect.option not in settings.effects_off
         self.services = Services(
             renderer=renderer,
             meshes=MeshLibrary(renderer),
@@ -67,7 +84,7 @@ class Game:
             clock=FixedStepClock(),
             rng=np.random.default_rng(settings.seed),
             scenes=SceneManager(),
-            post=PostChain([TonemapEffect(), self.crt]),
+            post=PostChain(chain),
             settings=settings,
         )
         self.events = EventPump(input)
@@ -93,6 +110,8 @@ class Game:
         if s.settings.dev:
             if input.pressed(Action.DEV_CRT):
                 self.crt.enabled = not self.crt.enabled
+            if input.pressed(Action.DEV_BLOOM):
+                self.bloom.enabled = not self.bloom.enabled
             if input.pressed(Action.DEV_GLITCH):
                 self.crt.trigger_glitch()
         s.scenes.update(input)
@@ -134,6 +153,7 @@ class Game:
                 renderer.capture_next_frame(capture)
             wait = 0.0
             if renderer.begin_frame():
+                s.post.signals.reset()  # scenes set what they need while rendering
                 scenes.render(renderer, clock.alpha)
                 renderer.post_process(s.post)
                 self.overlay.draw(self, t_update)

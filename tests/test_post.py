@@ -3,8 +3,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from bullethell.main import effects_off
+from bullethell.render.post.aberration import ChromaticAberrationEffect
+from bullethell.render.post.bloom import LEVELS, BloomEffect
 from bullethell.render.post.crt import MICRO_SLOTS, CRTEffect
-from bullethell.render.post.effect import SOURCE, PostChain
+from bullethell.render.post.effect import EFFECT_OPTIONS, SOURCE, PostChain
+from bullethell.render.post.motion import HitBlurEffect, WarpBlurEffect
 from bullethell.render.post.tonemap import TonemapEffect
 from bullethell.render.uniforms import uniform_block
 
@@ -30,8 +34,20 @@ def test_uniform_block_layout_matches_float4_rows() -> None:
         uniform_block(("bad", 3))
 
 
+def all_effects():
+    """The game's chain, in order."""
+    return [
+        WarpBlurEffect(),
+        HitBlurEffect(),
+        ChromaticAberrationEffect(),
+        BloomEffect(),
+        TonemapEffect(),
+        CRTEffect(),
+    ]
+
+
 def test_passes_only_read_source_or_earlier_passes() -> None:
-    for effect in (TonemapEffect(), CRTEffect()):
+    for effect in all_effects():
         seen = {SOURCE}
         for p in effect.passes:
             assert set(p.inputs) <= seen
@@ -97,3 +113,55 @@ def test_chain_skips_disabled_effects() -> None:
     crt.enabled = False
     assert chain.active() == [tonemap]
     assert chain.get(CRTEffect) is crt
+
+
+def test_chain_shares_signals_and_skips_idle_effects() -> None:
+    warp, hit, aberration, bloom, tonemap, crt = effects = all_effects()
+    chain = PostChain(effects)
+    assert all(e.signals is chain.signals for e in effects)
+    assert chain.active() == [bloom, tonemap, crt]  # nothing to blur or split at rest
+    chain.signals.warp = 0.5
+    assert chain.active() == [warp, aberration, bloom, tonemap, crt]
+    chain.signals.reset()
+    chain.signals.hit = 1.0
+    assert chain.active() == [hit, aberration, bloom, tonemap, crt]
+    hit.enabled = False
+    assert hit not in chain.active()
+    # The HUD enters at bloom, or at the tonemap when bloom is off.
+    assert [e.ui_layer for e in effects] == [False, False, False, True, True, False]
+
+
+def test_every_switchable_effect_names_a_known_option() -> None:
+    options = {e.option for e in all_effects()} - {None}
+    assert options == set(EFFECT_OPTIONS)
+    assert TonemapEffect.option is None  # the tonemap is not optional
+    assert effects_off(" Bloom, crt,") == {"bloom", "crt"} and effects_off("") == frozenset()
+    with pytest.raises(SystemExit):
+        effects_off("bloom,sparkles")
+
+
+def test_bloom_halves_level_by_level_and_ends_at_scene_size() -> None:
+    bloom = BloomEffect()
+    names = [p.name for p in bloom.passes]
+    assert names[0] == "b1" and names[LEVELS - 1] == f"b{LEVELS}" and names[-1] == "composite"
+    assert bloom.passes[-1].inputs == (SOURCE, "u1")
+    hd = (1920, 1080)
+    assert bloom.pass_size("b1", hd, OUTPUT) == (960, 540)
+    assert bloom.pass_size("b5", hd, OUTPUT) == (60, 34)  # rounded up, never 0
+    assert bloom.pass_size("u4", hd, OUTPUT) == bloom.pass_size("b4", hd, OUTPUT)
+    assert bloom.pass_size("b5", (7, 3), OUTPUT) == (1, 1)
+    calm = float(bloom.uniforms("b1", 960, 540, 0.0)["params"][2])
+    bloom.signals.warp = 1.0
+    assert bloom.uniforms("b1", 960, 540, 0.0)["params"][2] > calm  # the warp boosts it
+
+
+def test_blurs_centre_on_the_player_and_scale_with_their_signal() -> None:
+    warp, hit = WarpBlurEffect(), HitBlurEffect()
+    chain = PostChain([warp, hit])
+    chain.signals.focus = (0.4, 0.8)
+    chain.signals.warp, chain.signals.hit = 1.0, 0.5
+    w = warp.uniforms("warp_blur", 1280, 720, 0.0)
+    assert w["params"][0] == pytest.approx(warp.length)
+    assert w["focus"][:2].tolist() == pytest.approx([0.4, 0.8])
+    h = hit.uniforms("hit_blur", 1280, 720, 0.0)
+    assert h["params"][:3].tolist() == pytest.approx([hit.strength * 0.5, 0.4, 0.8])
