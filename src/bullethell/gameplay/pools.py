@@ -142,10 +142,13 @@ class BulletPool(Pool):
     express a motion):
 
     * ``KIND_PLAIN``: none.
-    * ``KIND_HOMING``: steers towards the nearest of ``targets`` (x and y arrays, set every
-      tick), turning at most ``turn`` rad/s; targets farther than ``HOMING_REACH`` are ignored
-      (enemies off screen are parked far away). Vectorized as homing shots x targets.
-      Needs ``max_targets`` (scratch for that matrix).
+    * ``KIND_HOMING``: steers towards one of ``targets`` (x and y arrays, set every tick),
+      turning at most ``turn`` rad/s. Targets outside the ``lane`` (x centre, half width: the
+      straight shots' column) come first, those on the shot's own ``side`` of it before the
+      others, and the lane's last; the nearest of the best rank wins. So homing shots go for
+      what the straight shots cannot reach, and fall back on the enemy in front. Targets
+      farther than ``HOMING_REACH`` are ignored (enemies off screen are parked far away).
+      Vectorized as homing shots x targets; needs ``max_targets`` (scratch for that matrix).
 
     Rendering: ``write_instances`` fills ``instances`` (the GPU stream) with the live bullets
     grouped by mesh: rows ``mesh_first[m] : mesh_first[m] + mesh_count[m]`` use ``meshes[m]``.
@@ -154,6 +157,7 @@ class BulletPool(Pool):
     KIND_PLAIN = 0
     KIND_HOMING = 1
     HOMING_REACH = 200.0  # world units
+    HOMING_RANK = 1.0e5  # cost per rank down: more than any squared distance in the field
 
     def __init__(
         self, capacity: int, bounds: tuple[float, float, float, float], *, max_targets: int = 0
@@ -183,9 +187,11 @@ class BulletPool(Pool):
         self.mesh = np.zeros(capacity, dtype=np.uint8)
         self.grazed = np.zeros(capacity, dtype=bool)
         self.turn = np.zeros(capacity, dtype=F32)  # homing: max turn rate, rad/s
+        self.side = np.zeros(capacity, dtype=F32)  # homing: < 0 prefers the left, > 0 the right
 
         # Homing: what to steer towards, and scratch for the shots x targets matrix.
         self.targets: tuple[np.ndarray, np.ndarray] | None = None
+        self.lane = (0.0, 0.0)  # x centre and half width (set by the world every tick)
         self.max_targets = max_targets
         self._homing = False  # any homing bullet spawned since the last clear
         if max_targets:
@@ -194,8 +200,10 @@ class BulletPool(Pool):
             self._h_d2, self._h_sq = np.empty(km, F32), np.empty(km, F32)
             self._h_rows = np.arange(capacity, dtype=np.intp)
             self._h_j, self._h_flat = np.empty(capacity, np.intp), np.empty(capacity, np.intp)
-            self._h_v = np.empty((6, capacity), F32)
+            self._h_v = np.empty((7, capacity), F32)
             self._h_near = np.empty(capacity, bool)
+            self._h_rel = np.empty(max_targets, F32)
+            self._h_outside = np.empty(max_targets, bool)
 
         #: Per-slot constant instance columns (z, scale, spin rate in PITCH, tint, emission).
         self.look = new_instances(capacity)
@@ -249,6 +257,7 @@ class BulletPool(Pool):
         aim: bool = False,
         kind: int = KIND_PLAIN,
         turn: float = 0.0,
+        side: float | np.ndarray = 0.0,
     ) -> int:
         """Spawn a volley: array arguments give one bullet per element (scalars broadcast).
         Returns how many were spawned (fewer if the pool is full)."""
@@ -280,6 +289,7 @@ class BulletPool(Pool):
         self.aim[slots] = aim
         self.kind[slots] = kind
         self.turn[slots] = turn
+        self.side[slots] = fit(side)
         if kind == self.KIND_HOMING:
             self._homing = True
         self.mesh[slots] = self.mesh_id(style.mesh)
@@ -360,27 +370,41 @@ class BulletPool(Pool):
         self._gathered = False
 
     def _steer(self, sel: np.ndarray) -> None:
-        """Turn the homing bullets ``sel`` towards their nearest target, at most ``turn`` rad/s:
-        one (k, m) distance matrix, an argmin per row, then gathers, all into scratch."""
+        """Turn the homing bullets ``sel`` towards their targets (ranked as in the class
+        docstring), at most ``turn`` rad/s: one (k, m) cost matrix (squared distance, plus
+        ``HOMING_RANK`` per rank down), an argmin per row, then gathers, all into scratch."""
         tx, ty = self.targets
         m = min(tx.size, self.max_targets)
         k = sel.size
         if m == 0:
             return
-        hx, hy, ha, near_d2, near_dx, near_dy = self._h_v[:, :k]
+        hx, hy, ha, hs, near_d2, near_dx, near_dy = self._h_v[:, :k]
         np.take(self.x, sel, out=hx, mode="clip")
         np.take(self.y, sel, out=hy, mode="clip")
         np.take(self.angle, sel, out=ha, mode="clip")
+        np.take(self.side, sel, out=hs, mode="clip")
         dx = self._h_dx[: k * m].reshape(k, m)
         dy = self._h_dy[: k * m].reshape(k, m)
         d2 = self._h_d2[: k * m].reshape(k, m)
-        sq = self._h_sq[: k * m].reshape(k, m)
+        cost = self._h_sq[: k * m].reshape(k, m)
         np.subtract(tx[:m], hx[:, None], out=dx)
         np.subtract(ty[:m], hy[:, None], out=dy)
         np.multiply(dx, dx, out=d2)
-        np.multiply(dy, dy, out=sq)
-        d2 += sq
-        j = np.argmin(d2, axis=1, out=self._h_j[:k])
+        np.multiply(dy, dy, out=cost)
+        d2 += cost
+        # Rank: 0 outside the lane on the shot's side, 0.5 outside it for a shot with no side,
+        # 1 outside it on the other side, 2 in the lane.
+        lane_x, lane_w = self.lane
+        rel = np.subtract(tx[:m], lane_x, out=self._h_rel[:m])
+        np.multiply(hs[:, None], rel, out=cost)
+        np.sign(cost, out=cost)  # own side 1, no side 0, other side -1
+        cost += 3.0
+        outside = np.greater(np.abs(rel, out=rel), lane_w, out=self._h_outside[:m])
+        cost *= outside  # in the lane: 0
+        cost *= -0.5 * self.HOMING_RANK
+        cost += 2.0 * self.HOMING_RANK
+        cost += d2
+        j = np.argmin(cost, axis=1, out=self._h_j[:k])
         flat = np.multiply(self._h_rows[:k], m, out=self._h_flat[:k])
         flat += j
         np.take(self._h_d2, flat, out=near_d2, mode="clip")

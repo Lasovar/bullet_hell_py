@@ -110,6 +110,7 @@ class Player:
                 HOMING_SHOT,
                 kind=BulletPool.KIND_HOMING,
                 turn=HOMING_TURN,
+                side=volley.homing_x,  # each prefers enemies on the side it starts on
             )
 
     def _glide_home(self) -> tuple[float, float]:

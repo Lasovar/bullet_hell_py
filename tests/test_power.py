@@ -94,6 +94,34 @@ def test_homing_shots_turn_towards_the_nearest_target_at_a_limited_rate() -> Non
     assert pool.angle[1] == pytest.approx(before)
 
 
+def test_homing_shots_prefer_enemies_out_to_their_side_over_the_one_in_front() -> None:
+    pool = BulletPool(16, (-100.0, -100.0, 100.0, 100.0), max_targets=4)
+    up = math.pi / 2
+    pool.spawn(np.array([-1.0, 1.0]), 0.0, up, 0.0, PLAYER_SHOT,
+               kind=BulletPool.KIND_HOMING, turn=60.0, side=np.array([-1.0, 1.0]))  # fmt: skip
+    pool.lane = (0.0, 6.0)
+    front, left, right = (0.0, 12.0), (-30.0, 10.0), (40.0, 0.0)  # the front one is nearest
+
+    def headings(*targets: tuple[float, float]) -> list[float]:
+        xs, ys = zip(*targets, strict=True)
+        pool.targets = (np.array(xs, np.float32), np.array(ys, np.float32))
+        for _ in range(30):
+            pool.update()
+        return [float(a) for a in pool.angle[:2]]
+
+    def towards(target: tuple[float, float], i: int) -> float:
+        return math.atan2(target[1] - pool.y[i], target[0] - pool.x[i])
+
+    left_shot, right_shot = headings(front, left, right)
+    assert left_shot == pytest.approx(towards(left, 0), abs=1e-3)  # each takes its own side
+    assert right_shot == pytest.approx(towards(right, 1), abs=1e-3)
+    left_shot, right_shot = headings(front, right)  # nothing out to the left: cross over
+    assert math.cos(left_shot - towards(right, 0)) == pytest.approx(1.0, abs=1e-5)
+    left_shot, right_shot = headings(front)  # only the one in front: both take it
+    assert math.cos(left_shot - towards(front, 0)) == pytest.approx(1.0, abs=1e-5)
+    assert math.cos(right_shot - towards(front, 1)) == pytest.approx(1.0, abs=1e-5)
+
+
 def test_kills_drop_items_that_raise_the_shot_level() -> None:
     world = World(3)
     p = world.player

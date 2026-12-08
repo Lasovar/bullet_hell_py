@@ -188,6 +188,7 @@ class World:
         self.bullets.update()
         n, e = self._n_enemies, self.enemies  # homing shots steer at last tick's hitboxes
         self.shots.targets = (e.x[:n], e.y[:n])
+        self.shots.lane = (self.player.x, P.HOMING_LANE)
         self.shots.update()
         p = self.player
         line = p.y > self.COLLECT_LINE * self.field.half_height

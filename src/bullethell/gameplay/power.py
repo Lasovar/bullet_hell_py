@@ -1,9 +1,11 @@
 """The player's shot power (PLAN §6, Touhou 6 / Chicken Invaders style).
 
 The main shot starts as two thin streams. Destroyed enemies drop power items; collecting them
-raises ``World.power`` through the shot levels below: more streams, then homing shots (teal),
-which steer towards the nearest enemy and hit for less, so a cornered player still deals
-damage while the most comes from sitting right under an enemy. Losing a ship costs power.
+raises ``World.power`` through the shot levels below: more streams, then homing shots (teal).
+Homing shots fan out to the sides and go for enemies the straight shots cannot reach (outside
+their column, ``HOMING_LANE``), falling back on the enemy in front; they hit for less, so a
+cornered player still deals damage while the most comes from sitting right under an enemy.
+Losing a ship costs power.
 """
 
 from __future__ import annotations
@@ -27,9 +29,10 @@ OVERFLOW_POINTS = 50  # score per power point collected while already at full po
 #: Homing shots: slower than the straight ones, turning at most ``HOMING_TURN`` rad/s; teal and
 #: as dim as the straight shots, so they never compete with enemy bullets.
 HOMING_SPEED = 85.0
-HOMING_TURN = 7.0
+HOMING_TURN = 9.0
+HOMING_LANE = 6.0  # half width of the straight shots' column: enemies in it are homed on last
 HOMING_SHOT = BulletStyle(
-    "shot", radius=0.5, scale=0.12, color=(0.08, 0.4, 0.42), emission=0.0, z=SHOT_Z, damage=0.4
+    "shot", radius=0.5, scale=0.12, color=(0.08, 0.4, 0.42), emission=0.0, z=SHOT_Z, damage=0.8
 )
 
 
@@ -56,8 +59,9 @@ class Volley:
 
 
 _NONE = _f32()
-_TWO_HOMING = (_f32(-1.3, 1.3), _f32(UP + 0.6, UP - 0.6))
-_FOUR_HOMING = (_f32(-1.3, 1.3, -1.9, 1.9), _f32(UP + 0.5, UP - 0.5, UP + 1.0, UP - 1.0))
+# Launched out to the sides (up and outwards), where the enemies they prefer are.
+_TWO_HOMING = (_f32(-1.3, 1.3), _f32(UP + 1.0, UP - 1.0))
+_FOUR_HOMING = (_f32(-1.3, 1.3, -1.9, 1.9), _f32(UP + 0.8, UP - 0.8, UP + 1.4, UP - 1.4))
 
 VOLLEYS: tuple[Volley, ...] = (
     Volley(_f32(-0.45, 0.45), _f32(UP, UP), _f32(-0.3, 0.3), _f32(UP, UP), _NONE, _NONE),
