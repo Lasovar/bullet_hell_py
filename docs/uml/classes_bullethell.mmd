@@ -111,6 +111,19 @@ classDiagram
     z : float
   }
   style BulletStyle fill:#BBCC33
+  class Burst {
+    color : tuple[float, float, float]
+    count : int
+    drag : float
+    emission : float
+    life : tuple[int, int]
+    lift : float
+    size : float
+    speed : tuple[float, float]
+    spread : float
+    stretch : float
+  }
+  style Burst fill:#EEDD88
   class CRTEffect {
     beam_bright : float
     beam_dark : float
@@ -199,6 +212,17 @@ classDiagram
     write_instances(alpha: float) None
   }
   style DroneSquad fill:#EEDD88
+  class Effects {
+    meshes
+    pool
+    rng
+    stream
+    burst(points: np.ndarray, burst: Burst, z: float) int
+    draw(renderer: Renderer, alpha: float) None
+    shatter(mesh: str, pose: np.ndarray, velocity: tuple[float, float], how: Shatter) int
+    step(world: World) None
+  }
+  style Effects fill:#EEDD88
   class Emitter {
     anchor
     offset : tuple
@@ -425,6 +449,7 @@ classDiagram
     indices : ndarray
     size : tuple[int, int, int]
     vertices : ndarray
+    voxels : ndarray
   }
   style MeshArrays fill:#99DDFF
   class MeshData {
@@ -432,6 +457,7 @@ classDiagram
     quads : int
     size : tuple[int, int, int]
     vertices : ndarray
+    voxels : ndarray
   }
   style MeshData fill:#EE8866
   class MeshError {
@@ -447,6 +473,7 @@ classDiagram
     get(name: str) MeshHandle
     reload(names: list[str]) list[str]
     size(name: str) tuple[int, int, int]
+    voxels(name: str) np.ndarray
   }
   style MeshLibrary fill:#99DDFF
   class OrbField {
@@ -470,6 +497,15 @@ classDiagram
     result
   }
   style PartialBuildError fill:#EE8866
+  class ParticlePool {
+    high : int
+    rows : ndarray
+    tick : int
+    clear() None
+    spawn(n: int) int
+    update() None
+  }
+  style ParticlePool fill:#BBCC33
   class Pattern {
     run(e: Emitter)* Script
   }
@@ -616,6 +652,7 @@ classDiagram
     draw_calls : int
     glyphs : int
     instances : int
+    particles : int
     render_passes : int
     uploaded_bytes : int
     reset() None
@@ -642,10 +679,11 @@ classDiagram
     close()* None
     create_instance_stream(array: np.ndarray)* InstanceStream
     create_mesh(vertices: np.ndarray, indices: np.ndarray)* MeshHandle
+    create_particle_stream(array: np.ndarray)* InstanceStream
     describe()* str
     draw_background(params: BackgroundParams)* None
     draw_instances(mesh: MeshHandle, stream: InstanceStream, count: int)* None
-    draw_particles(pool: object)* None
+    draw_particles(mesh: MeshHandle, stream: InstanceStream, count: int, time: float)* None
     draw_text(text: str, x: float, y: float)* None
     end_frame()* None
     post_process(chain: PostChain)* None
@@ -686,10 +724,11 @@ classDiagram
     close() None
     create_instance_stream(array: np.ndarray) InstanceStream
     create_mesh(vertices: np.ndarray, indices: np.ndarray) MeshHandle
+    create_particle_stream(array: np.ndarray) InstanceStream
     describe() str
     draw_background(params: BackgroundParams) None
     draw_instances(mesh: MeshHandle, stream: InstanceStream, count: int) None
-    draw_particles(pool: object)* None
+    draw_particles(mesh: MeshHandle, stream: InstanceStream, count: int, time: float) None
     draw_text(text: str, x: float, y: float) None
     end_frame() None
     post_process(chain: PostChain) None
@@ -764,6 +803,7 @@ classDiagram
     trauma : float
     add(amount: float) None
     hold(level: float) None
+    kick(level: float) None
     offset(t: float) tuple[float, float]
     tick(dt: float) None
   }
@@ -801,6 +841,16 @@ classDiagram
     outputs(out_dir: Path) list[Path]
   }
   style ShaderJob fill:#EE8866
+  class Shatter {
+    drag : float
+    heat : float
+    jitter : float
+    life : tuple[int, int]
+    pop : tuple[float, float]
+    speed : tuple[float, float]
+    spin : tuple[float, float]
+  }
+  style Shatter fill:#EEDD88
   class Sky {
     galaxy_chance : float
     galaxy_tint : tuple
@@ -847,9 +897,12 @@ classDiagram
   style TextBatch fill:#AAAA00
   class TickEvents {
     destroyed : list[Enemy]
+    graze_points : ndarray
     grazes : int
+    hits : ndarray
     kills : int
     player_hit : bool
+    player_pose : tuple[float, ...] | None
     reset() None
   }
   style TickEvents fill:#BBCC33
@@ -953,11 +1006,13 @@ classDiagram
   class World {
     BULLETS : int
     CRUISE : float
+    DEATH_DELAY : int
     ENEMIES : int
     GRAZE_POINTS : int
     SHOTS : int
     banner : NoneType, tuple[str, int] | None
     bullets
+    died_at : int | None
     distance : float
     enemies
     events
@@ -990,6 +1045,7 @@ classDiagram
     background
     bullet_stream
     camera
+    effects
     enemy_rows : dict[str, tuple[np.ndarray, InstanceStream]]
     flash : float
     lighting
@@ -1006,6 +1062,7 @@ classDiagram
     close() None
     fit_camera(aspect: float) None
     render(renderer: Renderer, alpha: float) None
+    step() None
   }
   style WorldView fill:#EEDD88
   class _Entry {
@@ -1031,6 +1088,7 @@ classDiagram
   Ring --|> Pattern
   Spiral --|> Pattern
   BulletPool --|> Pool
+  ParticlePool --|> Pool
   ChromaticAberrationEffect --|> PostEffect
   BloomEffect --|> PostEffect
   CRTEffect --|> PostEffect
@@ -1074,6 +1132,7 @@ classDiagram
   Player --* World : player
   BulletPool --* World : bullets
   BulletPool --* World : shots
+  ParticlePool --* Effects : pool
   Warp --* World : warp
   TickEvents --* World : events
   World --* GameScene : world
@@ -1085,6 +1144,7 @@ classDiagram
   PostSignals --* PostEffect : signals
   BackgroundParams --* SandboxScene : background
   BackgroundParams --* WorldView : background
+  InstanceStream --* Effects : stream
   Lighting --* SandboxScene : lighting
   Lighting --* WorldView : lighting
   RenderStats --* SDL3GPURenderer : stats
@@ -1092,11 +1152,13 @@ classDiagram
   PipelineLibrary --* SDL3GPURenderer : pipelines
   RenderTargets --* SDL3GPURenderer : targets
   ScreenShake --* WorldView : shake
+  Effects --* WorldView : effects
   DroneSquad --* SandboxScene : drones
   OrbField --* SandboxScene : orbs
   PlayerShip --* SandboxScene : player
   WorldView --* GameScene : view
   DevOverlay --* Game : overlay
+  MeshLibrary --o Effects : meshes
   Action --o InputState : bindings
   InputState --o EventPump : input
   Services --o Scene : services

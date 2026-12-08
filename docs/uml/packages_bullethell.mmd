@@ -122,6 +122,9 @@ classDiagram
   class mesh {
   }
   style mesh fill:#AAAA00
+  class particles {
+  }
+  style particles fill:#AAAA00
   class post {
   }
   style post fill:#AAAA00
@@ -182,6 +185,9 @@ classDiagram
   class scenes {
   }
   style scenes fill:#EEDD88
+  class effects {
+  }
+  style effects fill:#EEDD88
   class game {
   }
   style game fill:#EEDD88
@@ -292,7 +298,9 @@ classDiagram
   player --> styles
   pools --> clock
   pools --> interp
+  pools --> render
   pools --> instance
+  pools --> particles
   styles --> pools
   waves --> emitters
   waves --> enemies
@@ -335,6 +343,7 @@ classDiagram
   renderer --> camera
   renderer --> instance
   renderer --> mesh
+  renderer --> particles
   renderer --> effect
   renderer --> renderer
   renderer --> buffers
@@ -354,6 +363,14 @@ classDiagram
   targets --> sdl
   text --> bullethell
   text --> paths
+  effects --> meshes
+  effects --> clock
+  effects --> player
+  effects --> pools
+  effects --> styles
+  effects --> world
+  effects --> instance
+  effects --> renderer
   game --> clock
   game --> input
   game --> levels
@@ -391,6 +408,7 @@ classDiagram
   world_view --> instance
   world_view --> renderer
   world_view --> shake
+  world_view --> effects
   world_view --> skies
   build_assets --> bullethell
   build_assets --> manifest

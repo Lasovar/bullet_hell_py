@@ -16,7 +16,7 @@ This is a Python course final project. The following must be visibly present and
 
 OOP lives in cold paths (dozens of objects, per-frame or rarer). Hot paths are NumPy. These two never conflict.
 
-Status after M5: ABC hierarchies in code are `Renderer` (`SDL3GPURenderer`), `PostEffect` (`WarpBlurEffect`, `HitBlurEffect`, `ChromaticAberrationEffect`, `BloomEffect`, `TonemapEffect`, `CRTEffect`; the renderer runs them only through the base type), `Scene` (`SandboxScene`, `PauseScene`, `GameScene`, `GameOverScene`), `Pool` (`BulletPool`; `ParticlePool` in M6), `Pattern` (`Ring`, `Spiral`, `AimedBurst`, `Converge`) and `Enemy` (`Grunt`, `Turret`; `Boss` in M7). `Enemy.step` is a template method around the abstract `update`. `Widget` comes in M7. `tools/gen_uml.sh` generates `docs/uml/*.mmd` (draw.io tidy is still to do). The write-up is still missing (M8); the benchmark evidence so far is in the Decisions log and `tests/bench_pools.py`.
+Status after M6: ABC hierarchies in code are `Renderer` (`SDL3GPURenderer`), `PostEffect` (`WarpBlurEffect`, `HitBlurEffect`, `ChromaticAberrationEffect`, `BloomEffect`, `TonemapEffect`, `CRTEffect`; the renderer runs them only through the base type), `Scene` (`SandboxScene`, `PauseScene`, `GameScene`, `GameOverScene`), `Pool` (`BulletPool`, `ParticlePool`), `Pattern` (`Ring`, `Spiral`, `AimedBurst`, `Converge`) and `Enemy` (`Grunt`, `Turret`; `Boss` in M7). `Enemy.step` is a template method around the abstract `update`. `Widget` comes in M7. `tools/gen_uml.sh` generates `docs/uml/*.mmd` (draw.io tidy is still to do). The write-up is still missing (M8); the benchmark evidence so far is in the Decisions log and `tests/bench_pools.py`.
 
 ## 3. Tech stack and decisions
 
@@ -60,6 +60,7 @@ src/bullethell/
   core/                # clock (fixed step), input, events, rng, math (matrices)
   render/
     renderer.py        # Renderer ABC
+    particles.py       # particle record layout (mirrored by particle.vert.hlsl)
     sdl3/              # SDL3GPURenderer, pipelines, buffers, render targets
     post/              # PostEffect ABC + effects, PostChain
     mesh.py            # mesh data, GPU upload
@@ -75,6 +76,7 @@ src/bullethell/
     collision.py       # vectorized circle tests
     waves.py           # level/wave scripts
   scenes/              # Scene ABC, SceneManager, Menu/Game/Pause/GameOver
+    effects.py         # Effects: sparks, glints and shatters from the world's tick events
   ui/                  # Widget ABC, Label, Button, ScoreBoard, HealthBar
   audio/
   tools/
@@ -102,7 +104,7 @@ render: background → opaque voxel instances → emissive/bullets → particles
 
 ### Class hierarchies (course showcase, cold paths)
 - `Renderer(ABC)` → `SDL3GPURenderer`, (fallback) `ModernGLRenderer`
-  - interface: `begin_frame()`, `draw_background(params)`, `draw_instances(mesh, instance_array)`, `draw_particles(pool)`, `post_process(chain)`, `draw_ui(...)`, `end_frame()`
+  - interface: `begin_frame()`, `draw_background(params)`, `draw_instances(mesh, instance_array)`, `draw_particles(mesh, stream, count, time)`, `post_process(chain)`, `draw_ui(...)`, `end_frame()`
 - `PostEffect(ABC)` → `BloomEffect`, `WarpBlurEffect`, `HitBlurEffect`, `ChromaticAberrationEffect`, `CRTEffect`; `PostChain` composes them
 - `Scene(ABC)` → `MenuScene`, `GameScene`, `PauseScene`, `GameOverScene`; `SceneManager` is a stack
 - `Enemy(ABC)` → `Grunt`, `Turret`, `Boss` (`Boss` has `list[Phase]`)
@@ -143,7 +145,7 @@ Emitter helpers (`ring`, `fan`, `aimed`, `line`) write directly into the pool. C
 - Vertex: position, normal, color, AO, emissive flag. Palette entries flagged emissive (by MagicaVoxel material or a naming convention) render >1.0 for bloom.
 - Saved as `.npz` in `build/meshes/`.
 - Shader: one lit pipeline (directional + ambient + AO), instanced. Up to a handful of dynamic point lights (bullets/explosions nearby) as uniforms.
-- **Shatter**: on enemy death, spawn one particle per surface voxel (position + colour from the voxel grid) with outward random velocity; rendered as instanced cubes.
+- **Shatter**: on enemy death, spawn one particle per surface voxel (position + colour from the voxel grid) with outward random velocity; rendered as instanced cubes. As built (M6): the mesher exports each model's surface voxels into its `.npz`, and the player's ship shatters too; see the Decisions log.
 
 ### Background (procedural, full-screen shader)
 - 3–4 hashed star layers with parallax by `distance * layer_speed`; per-star twinkle `sin(time*freq + hash)` on brightness/size.
@@ -168,6 +170,7 @@ Screen shake: camera offset with decaying noise, not a post pass. Effects with n
 
 ### Particles
 Start with analytic GPU particles: position = f(spawn params, t) computed in the vertex shader, CPU only appends spawn records. Compute-shader particles (SDL GPU supports compute on Vulkan and Metal) are a stretch goal.
+As built (M6): `ParticlePool` rows are the spawn records (`render/particles.py`) and the instance buffer; `particle.vert.hlsl` evaluates drag, acceleration, shrink, cooling glow and tumble or velocity-aligned stretch, and reuses `lit.frag`. `scenes/effects.py` spawns hit sparks, graze glints, kill sparks with a fireball, and shatters, from `World.events`.
 
 ## 7. Performance budget
 - Target 60 fps on a mid-range laptop at 1080p, render scale 1.0.
@@ -238,4 +241,8 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
 - 2026-12-08 (M5, user playtest): Bloom threshold 0.25 and knee 0.25 (were 0.9 / 0.5), intensity 0.7 (was 0.45), so the whole picture glows a little, as if the screen emits light. A lower threshold alone barely changed anything (the mid-tones are dim); the intensity is what lifts them. Bullets stay crisp.
 - 2026-12-08 (M5, user playtest): Kills now visibly jolt the camera: a kill raises trauma to 0.36 + points/6000 (max 0.5) with `ScreenShake.kick`, which does not stack, so a burst of kills stays slight (about 1 CRT line for a grunt, 2 for a turret at 1080p; before, trauma² made it under a pixel). The last ship's hit adds full trauma (35 px at 1080p).
 - 2026-12-08 (M5, user playtest): Losing the last ship no longer freezes the world on that tick (the shake and impact never played): `World` plays on for `DEATH_DELAY` = 60 ticks, then `game_over` turns true and the game-over screen appears. The delay is in world ticks, so pausing holds it. While paused or on the game-over screen the picture is still: no shake offset, no impact pulse (it had stayed at full strength behind the game-over screen).
-
+- 2026-12-08 (M6): Particles are analytic. A record is 20 float32 (80 B, five float4 rows: spawn position + size, velocity + drag, acceleration + spin, birth + life + stretch + glow, linear rgb + seed; `render/particles.py`). `particle.vert.hlsl` computes each particle's state from its record and the time: position p0 + v0(1 − e^(−kt))/k + at²/2, size x (1 − f²) over its life f, glow x (1 − f)². Sparks (stretch > 0) point along their velocity and lengthen with speed; everything else tumbles about an axis hashed from its seed. The pipeline is `particle.vert` + `lit.frag`, so particles are lit, AO'd and glow like any voxel, drawn as the built-in cube after the lit draws.
+- 2026-12-08 (M6): `ParticlePool(Pool)` holds the records in one `(capacity, 20)` array that is also the GPU instance stream (uploaded as it is, one draw for every particle). The CPU writes a record once, at spawn (vectorized, per field), and `update` only advances the pool's tick, frees expired slots and shrinks `high`, without an index array. Expired rows inside `[:high]` draw as nothing in the shader. `Renderer.draw_particles(mesh, stream, count, time)` replaces the §6 `draw_particles(pool)`: the renderer sees a stream like any other, plus the pool's clock (`tick - 1 + alpha`, interpolated like the rest of the frame).
+- 2026-12-08 (M6): Effects are visual only. `World.events` reports where shots hit (`hits`, `(2, k)`), where bullets grazed (`graze_points`), which enemies died (`destroyed`) and the ship's pose on the tick it was hit (`player_pose`, taken before it respawns); the point arrays are views into preallocated buffers. `Effects` (`scenes/effects.py`, owned by `WorldView`) turns them into particles with its own RNG, so gameplay stays deterministic. Presets are frozen dataclasses: `Burst` (hit sparks sprayed back down in the shot's colour, graze glints, kill and death sparks, a fireball of big hot cubes that flares through the bloom) and `Shatter`.
+- 2026-12-08 (M6): A shatter throws one cube per *surface* voxel (hidden ones never show): the mesher exports `[centre, linear rgb, emission]` per surface voxel into each mesh's `.npz` (`MeshLibrary.voxels`), and `Effects.shatter` poses them with the ship's last instance row (scale, yaw/pitch/roll, position, tint), flying outward plus the ship's own velocity, popping towards the camera, glowing hot, tumbling and sinking away (grunt 133 cubes, turret 362, player 161). The player's ship shatters too when it loses a ship. `rotation()` moved to `render/instance.py` (shared by the view and the shatter).
+- 2026-12-08 (M6): Measured on the M5 Pro. Headless (`tests/bench_pools.py`): 17,124 particles alive (1 shatter + 30 hits a tick), `update` 0.025 ms and spawning 0.075 ms per tick; ten turrets shattering in one tick 1.0 ms (a one-tick spike, inside the 6 ms budget). `World.step` at the reference load 0.35 ms (unchanged). A full pool (32,768) at 3456 x 2112 keeps the frame on the compositor's ~4 ms floor; render CPU 0.26 → 0.31 ms. Spawns allocate small temporaries per event (a burst over a tick's hits, a shatter per ship), never per particle. Metal and Vulkan (MoltenVK) captures match.
