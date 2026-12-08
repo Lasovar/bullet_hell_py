@@ -37,6 +37,20 @@ classDiagram
     warp : float
   }
   style BackgroundParams fill:#AAAA00
+  class BloomEffect {
+    enabled
+    intensity : float
+    knee : float
+    option : str
+    passes
+    scatter : float
+    threshold : float
+    ui_layer : bool
+    warp_boost : float
+    pass_size(name: str, scene: tuple[int, int], output: tuple[int, int]) tuple[int, int]
+    uniforms(name: str, width: int, height: int, time: float) np.ndarray
+  }
+  style BloomEffect fill:#AAAA00
   class BuildResult {
     built : list[str]
     failed : dict[str, str]
@@ -104,7 +118,7 @@ classDiagram
     convergence : tuple
     corner_radius : float
     curvature : float
-    enabled : bool
+    enabled
     flicker : float
     glitch_active : bool
     glitch_duration : float
@@ -117,6 +131,7 @@ classDiagram
     micro_active : int
     micro_rate : float
     noise : float
+    option : str
     passes : tuple
     vignette : float
     wobble_amplitude : float
@@ -143,6 +158,17 @@ classDiagram
     view_proj(aspect: float) np.ndarray
   }
   style Camera fill:#AAAA00
+  class ChromaticAberrationEffect {
+    enabled
+    hit : float
+    option : str
+    passes : tuple
+    warp : float
+    idle() bool
+    strength() float
+    uniforms(name: str, width: int, height: int, time: float) np.ndarray
+  }
+  style ChromaticAberrationEffect fill:#AAAA00
   class Converge {
     brake : int
     bursts : int
@@ -256,6 +282,7 @@ classDiagram
   }
   style FrameStats fill:#44BB99
   class Game {
+    bloom
     crt
     ctx
     events
@@ -322,6 +349,15 @@ classDiagram
     update(world: World) None
   }
   style Grunt fill:#BBCC33
+  class HitBlurEffect {
+    enabled
+    option : str
+    passes : tuple
+    strength : float
+    idle() bool
+    uniforms(name: str, width: int, height: int, time: float) np.ndarray
+  }
+  style HitBlurEffect fill:#AAAA00
   class InputState {
     bindings : dict[int, Action]
     held : ndarray
@@ -539,6 +575,7 @@ classDiagram
   style Pool fill:#BBCC33
   class PostChain {
     effects : list[PostEffect]
+    signals
     active() list[PostEffect]
     get(kind: type[E]) E
     update(dt: float) None
@@ -546,7 +583,11 @@ classDiagram
   style PostChain fill:#AAAA00
   class PostEffect {
     enabled : bool
+    option : Optional[ClassVar[str | None]]
     passes : ClassVar[tuple[PostPass, ...]]
+    signals
+    ui_layer : ClassVar[bool]
+    idle() bool
     pass_size(name: str, scene: tuple[int, int], output: tuple[int, int]) tuple[int, int]
     uniforms(name: str, width: int, height: int, time: float)* np.ndarray
     update(dt: float)* None
@@ -558,6 +599,14 @@ classDiagram
     shader : str
   }
   style PostPass fill:#AAAA00
+  class PostSignals {
+    flash : float
+    focus : tuple[float, float]
+    hit : float
+    warp : float
+    reset() None
+  }
+  style PostSignals fill:#AAAA00
   class Rebuilt {
     meshes : list[str]
     shaders : list[str]
@@ -706,6 +755,19 @@ classDiagram
     start(script: Script, owner: object | None) Task
   }
   style Scheduler fill:#BBCC33
+  class ScreenShake {
+    decay : float
+    enabled : bool
+    floor : float
+    frequency : float
+    max_offset : float
+    trauma : float
+    add(amount: float) None
+    hold(level: float) None
+    offset(t: float) tuple[float, float]
+    tick(dt: float) None
+  }
+  style ScreenShake fill:#AAAA00
   class Services {
     clock
     input
@@ -721,6 +783,7 @@ classDiagram
   class Settings {
     dev : bool
     driver : str | None
+    effects_off : frozenset[str]
     render_scale : float
     sandbox_count : int
     seed : int
@@ -783,6 +846,7 @@ classDiagram
   }
   style TextBatch fill:#AAAA00
   class TickEvents {
+    destroyed : list[Enemy]
     grazes : int
     kills : int
     player_hit : bool
@@ -790,11 +854,12 @@ classDiagram
   }
   style TickEvents fill:#BBCC33
   class TonemapEffect {
+    enabled
     exposure : float
-    flash : float
     passes : tuple
     saturation : float
     shoulder : float
+    ui_layer : bool
     uniforms(name: str, width: int, height: int, time: float) np.ndarray
   }
   style TonemapEffect fill:#AAAA00
@@ -864,6 +929,16 @@ classDiagram
     speed_factor(tick: float) float
   }
   style Warp fill:#BBCC33
+  class WarpBlurEffect {
+    enabled
+    length : float
+    option : str
+    passes : tuple
+    sharp_radius : float
+    idle() bool
+    uniforms(name: str, width: int, height: int, time: float) np.ndarray
+  }
+  style WarpBlurEffect fill:#AAAA00
   class WindowAverages {
     events : float
     fps : float
@@ -921,9 +996,11 @@ classDiagram
     meshes
     player_rows : ndarray
     player_stream
+    player_uv : tuple
     rail_stream
     rails : ndarray
     renderer
+    shake
     shot_stream
     world
     close() None
@@ -954,7 +1031,11 @@ classDiagram
   Ring --|> Pattern
   Spiral --|> Pattern
   BulletPool --|> Pool
+  ChromaticAberrationEffect --|> PostEffect
+  BloomEffect --|> PostEffect
   CRTEffect --|> PostEffect
+  HitBlurEffect --|> PostEffect
+  WarpBlurEffect --|> PostEffect
   TonemapEffect --|> PostEffect
   SDL3GPURenderer --|> Renderer
   GameScene --|> Scene
@@ -998,7 +1079,10 @@ classDiagram
   World --* GameScene : world
   Camera --* SandboxScene : camera
   Camera --* WorldView : camera
+  BloomEffect --* Game : bloom
   CRTEffect --* Game : crt
+  PostSignals --* PostChain : signals
+  PostSignals --* PostEffect : signals
   BackgroundParams --* SandboxScene : background
   BackgroundParams --* WorldView : background
   Lighting --* SandboxScene : lighting
@@ -1007,6 +1091,7 @@ classDiagram
   GpuContext --* Game : ctx
   PipelineLibrary --* SDL3GPURenderer : pipelines
   RenderTargets --* SDL3GPURenderer : targets
+  ScreenShake --* WorldView : shake
   DroneSquad --* SandboxScene : drones
   OrbField --* SandboxScene : orbs
   PlayerShip --* SandboxScene : player

@@ -125,12 +125,21 @@ classDiagram
   class post {
   }
   style post fill:#AAAA00
+  class aberration {
+  }
+  style aberration fill:#AAAA00
+  class bloom {
+  }
+  style bloom fill:#AAAA00
   class crt {
   }
   style crt fill:#AAAA00
   class effect {
   }
   style effect fill:#AAAA00
+  class motion {
+  }
+  style motion fill:#AAAA00
   class tonemap {
   }
   style tonemap fill:#AAAA00
@@ -161,6 +170,9 @@ classDiagram
   class targets {
   }
   style targets fill:#AAAA00
+  class shake {
+  }
+  style shake fill:#AAAA00
   class text {
   }
   style text fill:#AAAA00
@@ -231,8 +243,11 @@ classDiagram
   game --> events
   game --> frame_stats
   game --> input
+  game --> aberration
+  game --> bloom
   game --> crt
   game --> effect
+  game --> motion
   game --> tonemap
   game --> renderer
   game --> context
@@ -296,12 +311,19 @@ classDiagram
   world --> warp
   main --> game
   main --> levels
+  main --> effect
   main --> game
   main --> sandbox
   main --> build_assets
   camera --> matrices
+  aberration --> effect
+  aberration --> uniforms
+  bloom --> effect
+  bloom --> uniforms
   crt --> effect
   crt --> uniforms
+  motion --> effect
+  motion --> uniforms
   tonemap --> effect
   tonemap --> uniforms
   buffers --> context
@@ -332,11 +354,11 @@ classDiagram
   targets --> sdl
   text --> bullethell
   text --> paths
+  game --> clock
   game --> input
   game --> levels
   game --> world
   game --> crt
-  game --> tonemap
   game --> renderer
   game --> text
   game --> game_over
@@ -368,6 +390,7 @@ classDiagram
   world_view --> camera
   world_view --> instance
   world_view --> renderer
+  world_view --> shake
   world_view --> skies
   build_assets --> bullethell
   build_assets --> manifest

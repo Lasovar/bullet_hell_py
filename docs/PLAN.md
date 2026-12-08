@@ -16,7 +16,7 @@ This is a Python course final project. The following must be visibly present and
 
 OOP lives in cold paths (dozens of objects, per-frame or rarer). Hot paths are NumPy. These two never conflict.
 
-Status after M4: ABC hierarchies in code are `Renderer` (`SDL3GPURenderer`), `PostEffect` (`TonemapEffect`, `CRTEffect`), `Scene` (`SandboxScene`, `PauseScene`, `GameScene`, `GameOverScene`), `Pool` (`BulletPool`; `ParticlePool` in M6), `Pattern` (`Ring`, `Spiral`, `AimedBurst`, `Converge`) and `Enemy` (`Grunt`, `Turret`; `Boss` in M7). `Enemy.step` is a template method around the abstract `update`. `Widget` comes in M7. `tools/gen_uml.sh` generates `docs/uml/*.mmd` (draw.io tidy is still to do). The write-up is still missing (M8); the benchmark evidence so far is in the Decisions log and `tests/bench_pools.py`.
+Status after M5: ABC hierarchies in code are `Renderer` (`SDL3GPURenderer`), `PostEffect` (`WarpBlurEffect`, `HitBlurEffect`, `ChromaticAberrationEffect`, `BloomEffect`, `TonemapEffect`, `CRTEffect`; the renderer runs them only through the base type), `Scene` (`SandboxScene`, `PauseScene`, `GameScene`, `GameOverScene`), `Pool` (`BulletPool`; `ParticlePool` in M6), `Pattern` (`Ring`, `Spiral`, `AimedBurst`, `Converge`) and `Enemy` (`Grunt`, `Turret`; `Boss` in M7). `Enemy.step` is a template method around the abstract `update`. `Widget` comes in M7. `tools/gen_uml.sh` generates `docs/uml/*.mmd` (draw.io tidy is still to do). The write-up is still missing (M8); the benchmark evidence so far is in the Decisions log and `tests/bench_pools.py`.
 
 ## 3. Tech stack and decisions
 
@@ -64,6 +64,7 @@ src/bullethell/
     post/              # PostEffect ABC + effects, PostChain
     mesh.py            # mesh data, GPU upload
     camera.py
+    shake.py           # screen shake (a camera offset)
   assets/              # loaders: shaders, meshes, audio, fonts; manifest
   gameplay/
     pools.py           # BulletPool, ParticlePool (NumPy SoA)
@@ -153,16 +154,17 @@ Emitter helpers (`ring`, `fan`, `aimed`, `line`) write directly into the pool. C
 - As built (M4): every layer is a plane below the play plane, hit by each pixel's view ray, so parallax and perspective come from depth and the tilted camera; see the Decisions log.
 
 ### Warp transition
-One `warp` scalar 0→1→0 on an easing curve drives: scroll speed, star streak length, directional motion blur (excluding player), chromatic aberration, bloom intensity, white flash at peak (hides level/palette switch). Gameplay: clear bullets, player invulnerable, ease player to center. M4 built the scalar, scroll speed, streaks and flash; the blur, aberration and bloom hooks come with the M5 post chain.
+One `warp` scalar 0→1→0 on an easing curve drives: scroll speed, star streak length, directional motion blur (excluding player), chromatic aberration, bloom intensity, white flash at peak (hides level/palette switch). Gameplay: clear bullets, player invulnerable, ease player to center. M4 built the scalar, scroll speed, streaks and flash; M5 added the blur, aberration, bloom boost and a camera rumble.
 
 ### Post chain (order)
-1. Scene into RGBA16F HDR target at render scale; game UI text is drawn into it last, so every effect below applies to the HUD too (the dev overlay is drawn after the chain, crisp)
-2. Bloom: threshold → downsample chain with blur → additive upsample
-3. Warp directional blur
-4. Hit blur / chromatic aberration pulses (driven by events)
-5. Tonemap
-6. CRT last: low-res signal → brightness-dependent beams, misconvergence, aperture grille, halation, curvature, glitches; toggleable in options
-Screen shake: camera offset with decaying noise, not a post pass.
+1. Scene into RGBA16F HDR target at render scale
+2. Warp directional blur
+3. Hit blur / chromatic aberration pulses (driven by events)
+4. Game UI text is drawn here, so bloom, tonemap and CRT apply to the HUD but the blurs never smear it (the dev overlay is drawn after the chain, crisp)
+5. Bloom: threshold → downsample chain with blur → additive upsample
+6. Tonemap
+7. CRT last: low-res signal → brightness-dependent beams, misconvergence, aperture grille, halation, curvature, glitches; toggleable in options
+Screen shake: camera offset with decaying noise, not a post pass. Effects with nothing to do this frame (no warp, no recent hit) are skipped.
 
 ### Particles
 Start with analytic GPU particles: position = f(spawn params, t) computed in the vertex shader, CPU only appends spawn records. Compute-shader particles (SDL GPU supports compute on Vulkan and Metal) are a stretch goal.
@@ -227,3 +229,9 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
 - 2026-12-08 (M4, user playtest): Everything was too big and too close. The playfield grew 1.5x to 102 x 66 world units while ships, bullets and bullet speeds kept their world sizes, so on screen everything is two-thirds the size, enemies sit further from the player and bullets take 1.5x longer to cross (they read as a pattern before they arrive). The sky's planes, cells and cruise speed (12 u/s) scaled with the camera distance (84 → 126), so it looks the same. Player 42 / 17 u/s (focus), shots 120 u/s. Enemies enter over 75 ticks.
 - 2026-12-08 (M4, user playtest): Nothing is clipped at the field's edge any more (supersedes the M3 clip-rect entry): the field only holds the player in, and is drawn as faint dotted lines with corner brackets. Bullets and enemies fly on off the screen. `Playfield.view` (fixed world numbers, so runs stay deterministic at any window size) covers what a 16:9 or 16:10 screen shows; things despawn 3 units beyond it, enemies enter from above it and can only be hit inside it. On 4:3 or 21:9 screens bullets vanish just inside the edge. The stress stage's turrets rest 42 ticks (was 20) to keep the reference load at ~5200 bullets.
 - 2026-12-08 (M4, user playtest): Player hitbox radius 0.5 (was 0.75), 1.1 units behind the ship's centre (the core shows it), graze radius 2.0 around it; aimed bullets aim at it. Orbs radius 0.4 (scale 0.18), needles radius 0.21 / half-length 0.33 (scale 0.155). Headless reference load: `World.step` 0.35 ms, instance rows 0.22 ms.
+- 2026-12-08 (M5): The post chain runs warp blur → hit blur → chromatic aberration → bloom → tonemap → CRT (the §6 order had bloom first). The game UI is drawn into bloom's input (`PostEffect.ui_layer`; the tonemap's when bloom is off), which keeps the M3 decision that bloom, tonemap and CRT treat the HUD like the picture, while the blurs and the colour split never smear the score.
+- 2026-12-08 (M5): Gameplay drives the post effects through one `PostSignals` (warp, flash, hit pulse, player's screen position) that the chain shares with every effect; `Game` resets it each frame and `GameScene` fills it while rendering. The warp's flash moved there from `TonemapEffect`. An effect whose signal is ~0 is `idle()` and skipped, so the blurs and aberration cost nothing outside warps and hits.
+- 2026-12-08 (M5): Bloom is a 5-level chain at 1/2 … 1/32 of the scene: soft-knee threshold (0.9) with Karis weighting on the first downsample (no flicker from small bright bullets), 13-tap downsamples, tent upsamples blended level by level (scatter 0.7), added at 0.45, up to 2.2x at full warp. Warp blur: 16 taps along the stars' fan, 0.09 uv x warp², fading out near the ship. Hit blur: radial zoom on the ship, 5% of the distance x pulse; the pulse decays as exp(-ticks/10) from the hit. Aberration: radial colour split of 2.2% x pulse + 2% x warp at the screen edge.
+- 2026-12-08 (M5): Screen shake is a trauma model (`render/shake.py`): offset = trauma² x 2.2 world units x smooth value noise at 20 Hz, trauma decays 1.6/s. A hit adds 0.7, a kill 0.1 + points/2500 (at most 0.5), and the warp holds a rumble of 0.35 x amount. It moves the camera target only, with its own RNG, so gameplay stays deterministic.
+- 2026-12-08 (M5): Effect toggles: `Settings.effects_off` with names from `EFFECT_OPTIONS` (bloom, blur, aberration, shake, crt), set by `--no a,b`; each effect class names its `option`, so `Game` switches them without knowing the types. The tonemap is always on. Dev keys: F5 bloom (F2 CRT as before). The options menu that sets these comes with the M7 widgets.
+- 2026-12-08 (M5): Measured at 1080p on the M5 Pro. GPU cost per effect, from the slope of frame time with K stacked copies (K = 8…24, beyond the compositor's ~4 ms floor): bloom 0.6 ms (always on), warp blur 0.65 ms (warps only), hit blur 0.4 ms and aberration 0.27 ms (about 0.5 s after a hit). CPU: bloom's 10 passes add 0.19 ms of render CPU at the stress load (1.10 → 1.29 ms); stress CPU busy 1.5 ms, uncapped 250 fps; `World.step` 0.35 ms (unchanged). At 4K the GPU costs scale about 4x; `--render-scale` is the lever if a slower GPU needs it.
