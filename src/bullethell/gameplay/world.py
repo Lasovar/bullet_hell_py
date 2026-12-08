@@ -1,0 +1,220 @@
+"""``World``: all gameplay state of one run, advanced one fixed tick at a time.
+
+Tick order (PLAN §6): player → enemies move → scripts resume (patterns fire) → pools move →
+collisions → remove the destroyed and departed. Deterministic for a seed and an input sequence.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+
+from bullethell.core.input import InputState
+from bullethell.gameplay import collision
+from bullethell.gameplay.emitters import Anchor, Emitter, Scheduler, Script, Task
+from bullethell.gameplay.enemies import Enemy, EnemyGroup
+from bullethell.gameplay.patterns import Pattern
+from bullethell.gameplay.player import Player
+from bullethell.gameplay.playfield import Playfield
+from bullethell.gameplay.pools import BulletPool
+
+Stage = Callable[["World"], Script]
+
+
+@dataclass(slots=True)
+class TickEvents:
+    """What happened during the last tick (for effects, sound and the HUD)."""
+
+    player_hit: bool = False
+    kills: int = 0
+    grazes: int = 0
+
+    def reset(self) -> None:
+        self.player_hit, self.kills, self.grazes = False, 0, 0
+
+
+class World:
+    BULLETS = 8192  # enemy bullet capacity
+    SHOTS = 1024  # player shot capacity
+    ENEMIES = 128
+    GRAZE_POINTS = 20
+
+    def __init__(self, seed: int, stage: Stage | None = None, field: Playfield | None = None):
+        self.field = field or Playfield()
+        self.rng = np.random.default_rng(seed)
+        self.tick = 0
+        self.scheduler = Scheduler()
+        bounds = self.field.despawn_bounds
+        self.bullets = BulletPool(self.BULLETS, bounds)
+        self.shots = BulletPool(self.SHOTS, bounds)
+        self.player = Player(self.field)
+        self.enemies = EnemyGroup(self.ENEMIES)
+        self.events = TickEvents()
+        self.score = 0
+        self.grazes = 0
+        self.kills = 0
+        self.loop = 0  # times the stage script has wrapped round
+        self.banner: tuple[str, int] | None = None  # (text, last tick shown)
+
+        # Collision scratch, preallocated (hot-path rule: no allocation per tick).
+        n, s, e = self.BULLETS, self.SHOTS, self.ENEMIES
+        self._d2, self._tmp = np.empty(n, np.float32), np.empty(n, np.float32)
+        self._hit, self._graze = np.empty(n, bool), np.empty(n, bool)
+        self._fresh = np.empty(n, bool)
+        self._shot_xyr = np.empty((3, s), np.float32)
+        # Flat, so a (k, m) view of the first k*m elements is contiguous (reductions over a
+        # strided view would copy it first).
+        self._pair = np.empty(s * e, bool)
+        self._pair_d2, self._pair_tmp = np.empty(s * e, np.float32), np.empty(s * e, np.float32)
+        self._shot_hits = np.empty(s, bool)
+        self._shot_target = np.empty(s, np.intp)
+
+        self.stage_task = self.run(stage(self)) if stage is not None else None
+
+    # -- used by stage scripts, enemies and patterns -------------------------------------------
+
+    def spawn(self, enemy: Enemy) -> Enemy:
+        return self.enemies.add(enemy)
+
+    def run(self, script: Script, owner: object | None = None) -> Task:
+        """Start a script now (first step this tick)."""
+        return self.scheduler.start(script, owner)
+
+    def emitter(
+        self, anchor: Anchor, *, pool: BulletPool | None = None, owner: object | None = None
+    ) -> Emitter:
+        return Emitter(self, anchor, pool=pool, owner=owner if owner is not None else anchor)
+
+    def fire(
+        self,
+        anchor: Anchor,
+        pattern: Pattern,
+        *,
+        pool: BulletPool | None = None,
+        owner: object | None = None,
+    ) -> Task:
+        """Start ``pattern`` from ``anchor``. It is owned by ``owner`` (default: the anchor), so
+        it stops when that enemy is destroyed or leaves."""
+        e = self.emitter(anchor, pool=pool, owner=owner)
+        return self.run(pattern.run(e), owner=e.owner)
+
+    def show_banner(self, text: str, ticks: int = 150) -> None:
+        self.banner = (text, self.tick + ticks)
+
+    @property
+    def game_over(self) -> bool:
+        return not self.player.alive
+
+    # -- the tick --------------------------------------------------------------------------------
+
+    def step(self, input: InputState) -> None:  # noqa: A002
+        if self.game_over:
+            return
+        self.tick += 1
+        self.events.reset()
+        self.scheduler.advance()
+        self.player.update(input, self)
+        self.enemies.update(self)
+        self.scheduler.run()
+        self.bullets.target = (self.player.x, self.player.y)
+        self.bullets.update()
+        self.shots.update()
+        self._collide()
+        for enemy in self.enemies.remove_gone():
+            self.scheduler.cancel_owned(enemy)
+        if self.banner is not None and self.tick > self.banner[1]:
+            self.banner = None
+
+    def _collide(self) -> None:
+        n_enemies = self.enemies.sync_hitboxes(self.field)
+        self._shots_vs_enemies(n_enemies)
+        self._player_vs_bullets(n_enemies)
+
+    def _player_vs_bullets(self, n_enemies: int) -> None:
+        player, pool = self.player, self.bullets
+        if not player.alive:
+            return
+        hit = False
+        n = pool.high
+        if n:
+            d2 = collision.distance_sq(
+                pool.x[:n], pool.y[:n], player.x, player.y, self._d2[:n], self._tmp[:n]
+            )
+            if not (player.invulnerable or player.immortal):
+                touching = collision.within(
+                    d2, pool.radius[:n], player.HITBOX, self._hit[:n], self._tmp[:n]
+                )
+                touching &= pool.alive[:n]
+                hit = bool(touching.any())
+                graze = collision.within(
+                    d2, pool.radius[:n], player.GRAZE, self._graze[:n], self._tmp[:n]
+                )
+                graze &= pool.alive[:n]
+                graze &= np.invert(pool.grazed[:n], out=self._fresh[:n])
+                grazes = int(np.count_nonzero(graze))
+                if grazes:
+                    pool.grazed[:n] |= graze
+                    self.grazes += grazes
+                    self.events.grazes = grazes
+                    self.score += grazes * self.GRAZE_POINTS
+        if n_enemies and not hit:
+            e = self.enemies
+            d2 = collision.distance_sq(
+                e.x[:n_enemies],
+                e.y[:n_enemies],
+                player.x,
+                player.y,
+                self._d2[:n_enemies],
+                self._tmp[:n_enemies],
+            )
+            body = collision.within(
+                d2,
+                e.radius[:n_enemies],
+                player.HITBOX,
+                self._hit[:n_enemies],
+                self._tmp[:n_enemies],
+            )
+            hit = bool(body.any())
+        if hit and player.hit():
+            self.events.player_hit = True
+            pool.clear()  # a fresh start after losing a ship
+
+    def _shots_vs_enemies(self, m: int) -> None:
+        shots = self.shots
+        live = shots.live
+        k = live.size
+        if not (k and m):
+            return
+        sx, sy, sr = self._shot_xyr[:, :k]
+        np.take(shots.x, live, out=sx, mode="clip")
+        np.take(shots.y, live, out=sy, mode="clip")
+        np.take(shots.radius, live, out=sr, mode="clip")
+        e = self.enemies
+        pair = collision.pairwise_overlap(
+            sx,
+            sy,
+            sr,
+            e.x[:m],
+            e.y[:m],
+            e.radius[:m],
+            self._pair[: k * m].reshape(k, m),
+            self._pair_d2[: k * m].reshape(k, m),
+            self._pair_tmp[: k * m].reshape(k, m),
+        )
+        hits = np.any(pair, axis=1, out=self._shot_hits[:k])
+        if not hits.any():
+            return
+        target = np.argmax(pair, axis=1, out=self._shot_target[:k])  # first enemy each shot hits
+        slots, victims = live[hits], target[hits]  # small: only shots that hit this tick
+        damage = np.bincount(victims, weights=shots.damage[slots], minlength=m)
+        shots.kill(slots)
+        members = self.enemies.members
+        for i in np.flatnonzero(damage):  # per enemy hit this tick (a handful)
+            enemy = members[i]
+            if enemy.alive and enemy.hit(float(damage[i])):
+                enemy.alive = False
+                self.kills += 1
+                self.events.kills += 1
+                self.score += enemy.points

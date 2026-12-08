@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from bullethell.core.input import InputState
+from bullethell.gameplay.emitters import Point
+from bullethell.gameplay.patterns import AimedBurst, Converge, Pattern, Ring, Spiral
+from bullethell.gameplay.styles import GOLD_NEEDLE
+from bullethell.gameplay.world import World
+
+NO_INPUT = InputState({})
+
+
+def spawns_per_tick(pattern: Pattern, ticks: int, seed: int = 5) -> tuple[World, list[int]]:
+    """Fire ``pattern`` from above an immortal player; bullets spawned on each tick."""
+    world = World(seed)
+    world.player.immortal = True
+    world.fire(Point(0.0, 15.0), pattern)
+    counts = [world.bullets.count]
+    for _ in range(ticks):
+        before = world.bullets.count
+        world.step(NO_INPUT)
+        counts.append(world.bullets.count - before)
+    return world, counts
+
+
+def fired_on(counts: list[int]) -> dict[int, int]:
+    return {tick: n for tick, n in enumerate(counts) if n}
+
+
+def test_ring_bursts_on_schedule() -> None:
+    _, counts = spawns_per_tick(Ring(count=12, bursts=3, interval=20), 80)
+    assert fired_on(counts) == {0: 12, 20: 12, 40: 12}
+
+
+def test_spiral_with_counter_spiral_doubles_each_volley() -> None:
+    _, counts = spawns_per_tick(Spiral(arms=3, interval=4, volleys=5, counter=GOLD_NEEDLE), 40)
+    assert fired_on(counts) == {t: 6 for t in (0, 4, 8, 12, 16)}
+
+
+def test_aimed_burst_heads_at_the_player() -> None:
+    world = World(5)
+    world.player.immortal = True
+    world.player.x = 7.0
+    world.fire(Point(0.0, 15.0), AimedBurst(count=5, spread=0.6, rows=2, bursts=1))
+    pool = world.bullets
+    want = math.atan2(world.player.y - 15.0, 7.0)
+    offsets = pool.angle[: pool.count] - want
+    assert pool.count == 10 and np.all(np.abs(offsets) <= 0.3 + 1e-6)
+
+
+def test_converge_brakes_then_turns_on_the_player() -> None:
+    pattern = Converge(count=8, speed=14.0, brake=30, hold=20, bursts=1)
+    world, _ = spawns_per_tick(pattern, 40)
+    pool = world.bullets
+    assert pool.count == 8 and np.all(pool.speed[:8] == 0.0)  # stopped, hanging
+    for _ in range(15):
+        world.step(NO_INPUT)
+    p = world.player
+    to_player = np.arctan2(p.y - pool.y[:8], p.x - pool.x[:8])
+    assert np.all(pool.speed[:8] > 0.0)
+    assert np.all(np.cos(pool.angle[:8] - to_player) > 0.99)
+
+
+def test_patterns_are_deterministic_for_a_seed() -> None:
+    a, _ = spawns_per_tick(Spiral(volleys=20), 100, seed=9)
+    b, _ = spawns_per_tick(Spiral(volleys=20), 100, seed=9)
+    assert np.array_equal(a.bullets.state, b.bullets.state)
