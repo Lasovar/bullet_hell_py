@@ -17,7 +17,7 @@ from bullethell.core.input import InputState
 from bullethell.gameplay import collision
 from bullethell.gameplay import power as P
 from bullethell.gameplay.emitters import Anchor, Emitter, Scheduler, Script, Task, until
-from bullethell.gameplay.enemies import Enemy, EnemyGroup
+from bullethell.gameplay.enemies import Boss, Enemy, EnemyGroup
 from bullethell.gameplay.items import BIG_POWER, POINT, POWER, ItemPool, scatter
 from bullethell.gameplay.patterns import Pattern
 from bullethell.gameplay.player import Player
@@ -46,6 +46,8 @@ class TickEvents:
     graze_points: np.ndarray = field(default_factory=lambda: _NO_POINTS)  # bullets grazed
     #: The ship's pose (x, y, roll, pitch, lean, thrust) when it was hit, before the respawn.
     player_pose: tuple[float, ...] | None = None
+    cleared: np.ndarray = field(default_factory=lambda: _NO_POINTS)  # bullets wiped, x/y rows
+    boss_break: bool = False  # a boss phase was broken
     fired: bool = False  # the player fired a volley
     items: int = 0  # items collected
     power_up: bool = False  # the shot went up a level
@@ -57,8 +59,9 @@ class TickEvents:
         self.destroyed.clear()
         self.hits = self.graze_points = _NO_POINTS
         self.player_pose = None
-        self.fired = self.warp_started = self.power_up = False
+        self.fired = self.warp_started = self.power_up = self.boss_break = False
         self.items = 0
+        self.cleared = _NO_POINTS
         self.banner = None
 
 
@@ -112,6 +115,7 @@ class World:
         self._pair = np.empty(s * e, bool)
         self._pair_d2, self._pair_tmp = np.empty(s * e, np.float32), np.empty(s * e, np.float32)
         self._shot_hits = np.empty(s, bool)
+        self._cleared = np.empty((2, n), np.float32)
         self._shot_target = np.empty(s, np.intp)
         self._hit_points = np.empty((2, s), np.float32)  # TickEvents.hits
         self._graze_points = np.empty((2, n), np.float32)  # TickEvents.graze_points
@@ -208,6 +212,26 @@ class World:
                 warp.end()
 
     @property
+    def boss(self) -> Boss | None:
+        """The boss on the field, if any (a scan of the dozens of enemies)."""
+        for enemy in self.enemies:
+            if isinstance(enemy, Boss) and enemy.alive:
+                return enemy
+        return None
+
+    def clear_bullets(self) -> None:
+        """Wipe every enemy bullet, reporting where they were (``events.cleared``: the view
+        turns them into glints)."""
+        pool = self.bullets
+        live = pool.live
+        k = live.size
+        if k:
+            points = self.events.cleared = self._cleared[:, :k]
+            np.take(pool.x, live, out=points[0], mode="clip")
+            np.take(pool.y, live, out=points[1], mode="clip")
+        pool.clear()
+
+    @property
     def power_level(self) -> int:
         return P.level_of(self.power)
 
@@ -277,7 +301,7 @@ class World:
             if player.hit():
                 self.events.player_hit = True
                 self.events.player_pose = pose
-                pool.clear()  # a fresh start after losing a ship
+                self.clear_bullets()  # a fresh start after losing a ship
                 self._lose_power(pose[0], pose[1])
                 if not player.alive:
                     self.died_at = self.tick

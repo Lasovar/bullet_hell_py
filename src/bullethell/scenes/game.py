@@ -32,6 +32,7 @@ KILL_PUNCH = 0.5
 KILL_PUNCH_MAX = 1.0
 HIT_PUNCH = 1.2
 DEATH_PUNCH = 1.8
+BREAK_PUNCH = 1.4  # a boss phase broken
 WARP_RUMBLE = 0.35  # trauma held at full warp
 BIG_KILL = 500  # points: enemies worth this much go out with the big explosion
 
@@ -82,21 +83,27 @@ class GameScene(Scene):
         now = world.tick / 60.0  # the shake's clock (seconds of world time)
         for enemy in events.destroyed:  # a handful per tick at most
             shake.punch(min(KILL_PUNCH_MAX, KILL_PUNCH + enemy.points / 2000.0), now)
+        if events.boss_break:  # a phase broken: a big jolt and a glitch, like a hit
+            shake.punch(BREAK_PUNCH, now)
+            self._glitch()
         if events.player_hit:
             alive = world.player.alive
             shake.add(HIT_SHAKE if alive else DEATH_SHAKE)
             shake.punch(HIT_PUNCH if alive else DEATH_PUNCH, now)
             self._hit_tick = world.tick
-            try:
-                self.services.post.get(CRTEffect).trigger_glitch()
-            except KeyError:
-                pass
+            self._glitch()
+
+    def _glitch(self) -> None:
+        try:
+            self.services.post.get(CRTEffect).trigger_glitch()
+        except KeyError:
+            pass
 
     def _sound(self, world: World) -> None:
         """This tick's sounds (one of each kind at most) and the level's song."""
         audio, events = self.services.audio, world.events
         if not world.game_over and world.died_at is None:
-            audio.music(LEVELS[world.level].music)
+            audio.music("boss" if world.boss is not None else LEVELS[world.level].music)
         if events.fired:
             audio.play("shot")
         if events.hits.shape[1]:
@@ -116,6 +123,10 @@ class GameScene(Scene):
             audio.play("warp")
         if events.banner == "STAGE CLEAR":
             audio.play("clear")
+        elif events.banner == "WARNING":
+            audio.play("alarm")
+        if events.boss_break:
+            audio.play("explode_big")
 
     def render(self, renderer: Renderer, alpha: float) -> None:
         live = self.services.scenes.top is self

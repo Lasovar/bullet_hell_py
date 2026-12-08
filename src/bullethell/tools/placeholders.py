@@ -16,6 +16,7 @@ HULL, HULL_DARK, ACCENT, COCKPIT, ENGINE = 1, 2, 3, 4, 5
 ENEMY, ENEMY_DARK, ENEMY_EYE, ORB, ORB_BAND, ENEMY_ARMOR = 6, 7, 8, 9, 10, 11
 TURRET, TURRET_DARK, TURRET_CORE, SHOT = 12, 13, 14, 15
 ITEM_RED, ITEM_BLUE, ITEM_GOLD, ITEM_MARK = 16, 17, 18, 19
+BOSS_HULL, BOSS_DARK, BOSS_PLATE, BOSS_CORE, BOSS_GLOW = 20, 21, 22, 23, 24
 
 PALETTE = np.zeros((256, 4), dtype=np.uint8)
 PALETTE[:, 3] = 255
@@ -38,6 +39,12 @@ PALETTE[ITEM_RED] = (235, 40, 48, 255)
 PALETTE[ITEM_BLUE] = (40, 105, 255, 255)
 PALETTE[ITEM_GOLD] = (255, 196, 40, 255)
 PALETTE[ITEM_MARK] = (255, 255, 255, 255)
+# Boss colours are near-neutral: each boss tints the model its own colour.
+PALETTE[BOSS_HULL] = (128, 120, 150, 255)
+PALETTE[BOSS_DARK] = (40, 36, 54, 255)
+PALETTE[BOSS_PLATE] = (178, 172, 192, 255)
+PALETTE[BOSS_CORE] = (255, 236, 200, 255)
+PALETTE[BOSS_GLOW] = (255, 150, 70, 255)
 
 
 def _emit(strength: float, flux: int = 0) -> dict[str, str]:
@@ -51,6 +58,8 @@ MATERIALS = {
     ORB: _emit(0.8),
     TURRET_CORE: _emit(1.0, 1),
     SHOT: _emit(0.5, 1),  # player shots stay dim (the flames add their own glow)
+    BOSS_CORE: _emit(1.0, 1),
+    BOSS_GLOW: _emit(0.8, 1),
 }
 
 
@@ -147,6 +156,34 @@ def needle() -> np.ndarray:
     return g
 
 
+def boss() -> np.ndarray:
+    """Mothership, 29 x 23 x 8: a broad armoured hull, two forward prongs, gun pods on the
+    flanks, a glowing core under a ring of plates, and an engine bank at the back."""
+    x, y, z = np.indices((29, 23, 8))
+    g = np.zeros((29, 23, 8), dtype=np.uint8)
+    body = ((x - 14) / 12.5) ** 2 + ((y - 11) / 8.5) ** 2 <= 1.0
+    g[body & (z >= 1) & (z <= 3)] = BOSS_HULL
+    g[(((x - 14) / 11.0) ** 2 + ((y - 11) / 7.0) ** 2 <= 1.0) & (z == 0)] = BOSS_DARK
+    deck = ((x - 14) / 7.5) ** 2 + ((y - 11) / 5.5) ** 2 <= 1.0
+    g[deck & (z >= 4) & (z <= 5)] = BOSS_PLATE
+    r = np.hypot(x - 14, y - 12)
+    g[(r <= 3.2) & (z == 6)] = BOSS_DARK  # the core's housing
+    g[(r <= 2.0) & (z >= 6) & (z <= 7)] = BOSS_CORE
+    for px in (6, 20):  # forward prongs, glowing at the tips
+        g[px : px + 3, 17:23, 1:4] = BOSS_DARK
+        g[px + 1, 21:23, 2] = BOSS_GLOW
+    for cx in (2, 26):  # flank gun pods
+        pod = (np.hypot(x - cx, y - 9) <= 2.6) & (z >= 1) & (z <= 4)
+        g[pod] = BOSS_PLATE
+        g[(np.hypot(x - cx, y - 9) <= 1.2) & (z == 4)] = BOSS_GLOW
+    g[9:20, 0:2, 1:4] = BOSS_DARK  # engine bank
+    g[10:19:2, 0, 2] = BOSS_GLOW
+    for angle in np.linspace(0.0, 2.0 * np.pi, 8, endpoint=False):  # plates round the deck
+        nx, ny = 14 + 9.5 * np.cos(angle), 11 + 6.8 * np.sin(angle)
+        g[(np.hypot(x - nx, y - ny) <= 1.3) & (z == 4)] = BOSS_DARK
+    return g
+
+
 P_MARK = ("####.", "#...#", "####.", "#....", "#....")
 STAR_MARK = ("..#..", ".###.", "#####", ".###.", "..#..")
 
@@ -195,6 +232,7 @@ MODELS = {
     "item_power": item_power,
     "item_big": item_big,
     "item_point": item_point,
+    "boss": boss,
 }
 
 

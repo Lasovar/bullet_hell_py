@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from bullethell.gameplay.emitters import Script, until, wait
-from bullethell.gameplay.waves import level_one, level_two, no_enemies, stress
+from bullethell.gameplay.waves import level_one, level_three, level_two, no_enemies, stress
 
 if TYPE_CHECKING:
     from bullethell.gameplay.world import Stage, World
@@ -31,6 +31,7 @@ class Level:
 LEVELS: tuple[Level, ...] = (
     Level("Violet Reach", "violet", level_one, "violet"),
     Level("Ember Drift", "ember", level_two, "ember"),
+    Level("Aurora Shoal", "aurora", level_three, "aurora"),
 )
 
 
@@ -61,6 +62,7 @@ def warp_loop(w: World) -> Script:
 STAGES: dict[str, Stage] = {
     "stage1": campaign,
     "stage2": lambda w: campaign(w, 1),
+    "stage3": lambda w: campaign(w, 2),
     "stress": stress,
     "warp": warp_loop,
 }

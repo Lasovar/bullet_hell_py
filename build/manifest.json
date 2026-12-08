@@ -1,56 +1,62 @@
 {
   "version": 1,
   "meshes": {
+    "boss": {
+      "hash": "a088a68dc7538d9d532d1b953bfcf68ebb635f05eb6c34773e2c2bb86c2931c2",
+      "outputs": [
+        "build/meshes/boss.npz"
+      ]
+    },
     "grunt": {
-      "hash": "bee921a1d8f47de54e3e7bbdd2e6ece8864e631e7935a683026373ba86ebc4e1",
+      "hash": "459e95792df453561bc4f00a5c3ce99b26bea9154527808a557a15381227b772",
       "outputs": [
         "build/meshes/grunt.npz"
       ]
     },
     "item_big": {
-      "hash": "72bb0a835ce6c72d6d0e7a14b3e632618d902822e8d30f048dad26bc32d88111",
+      "hash": "73947b4fad5b71fc5439bca07a21863c2ad77825bd7439ccdd646cc9ae608b23",
       "outputs": [
         "build/meshes/item_big.npz"
       ]
     },
     "item_point": {
-      "hash": "62c0cb3f20d965606313de62cc9f867f917fdd93a3f8d76d97b78c054b75e155",
+      "hash": "f7b5472e9adfc56356b31969725cb03c94d91b442c173bb954689c4a013eacc8",
       "outputs": [
         "build/meshes/item_point.npz"
       ]
     },
     "item_power": {
-      "hash": "b2708874928d25477f2bfbad1cef884ba4df62e82758968258613dc5971e24a2",
+      "hash": "cbef45a1b50f55a72957cfe1117c86e2a1abe21a957ec70fef04931f1d94e46e",
       "outputs": [
         "build/meshes/item_power.npz"
       ]
     },
     "needle": {
-      "hash": "c785b261d537609b493f9d991841004da0cf3e2b7b51d63504b8079f8be9ef2c",
+      "hash": "bb5c203267cc492d91a2ed1fb1ae8cacbbfba08333422532ff8e26c796ebc6c7",
       "outputs": [
         "build/meshes/needle.npz"
       ]
     },
     "orb": {
-      "hash": "4c6cfb128a7b5caf67534d47f62d3156a242fcccec7523d9c3b047053f05499a",
+      "hash": "f1c9ea9219f7e8189ee764a30770bb5829254e932047b61d4cd3af1381171345",
       "outputs": [
         "build/meshes/orb.npz"
       ]
     },
     "player": {
-      "hash": "b3cecd18d22261f8e60ba90a78ba2a75ad23c6f24ca53ece06a79ee3a61b1144",
+      "hash": "0faac6e85d88e3d421bdf067b7cc6ccf97df7916859c7376202bb2fd226e9274",
       "outputs": [
         "build/meshes/player.npz"
       ]
     },
     "shot": {
-      "hash": "4377009d2ed0bdba4577df3cbe957e258afbfa560aa7124a4a52443f25e557bd",
+      "hash": "d6d12d46e12a3f8031a9d44e75ea1d13c721aa19175646e87fe134cea5760763",
       "outputs": [
         "build/meshes/shot.npz"
       ]
     },
     "turret": {
-      "hash": "0e8643bb8b3f7291f8a0afac7b9ef11481482f68cadd5a788a1851984c1fbb44",
+      "hash": "601a11f1d74a55990ceac3375cadaa64a21b6202d0a757f1b9b0d819f6b6b9ff",
       "outputs": [
         "build/meshes/turret.npz"
       ]

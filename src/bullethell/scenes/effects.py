@@ -44,6 +44,9 @@ FLASH_COLOR = (1.0, 0.62, 0.3)
 FLASH_KILL = 4.0  # intensity, plus FLASH_PER_POINT per point the enemy was worth
 FLASH_PER_POINT = 0.004
 FLASH_DEATH = 9.0
+#: Hits that spark in one tick (the first ones): a boss soaking a full volley every few ticks
+#: would otherwise sit in a haze of sparks.
+SPARKING_HITS = 4
 
 #: Debris drifts back (the ship flies on) and sinks away from the camera.
 DEBRIS_FALL = (0.0, -9.0, -14.0)
@@ -77,6 +80,11 @@ HIT_SPARKS = Burst(
 GRAZE_GLINTS = Burst(
     count=2, speed=(6.0, 14.0), spread=math.pi, life=(8, 14), size=0.12,
     color=(0.85, 0.9, 1.0), emission=2.5, stretch=0.05,
+)  # fmt: skip
+#: Bullets wiped (a boss phase broken, a ship lost): each becomes a brief glint.
+CLEAR_GLINTS = Burst(
+    count=1, speed=(2.0, 6.0), spread=math.pi, life=(10, 22), size=0.22,
+    color=(1.0, 0.9, 0.75), emission=2.5, stretch=0.0, drag=3.0,
 )  # fmt: skip
 #: An enemy destroyed (with its shatter).
 KILL_SPARKS = Burst(
@@ -131,9 +139,12 @@ class Effects:
         self.flashes = [f for f in self.flashes if tick - f[2] < FLASH_LIFE]
         events = world.events
         if events.hits.shape[1]:
-            self.burst(events.hits, HIT_SPARKS, SHOT_Z, direction=-math.pi / 2.0)
+            hits = events.hits[:, :SPARKING_HITS]
+            self.burst(hits, HIT_SPARKS, SHOT_Z, direction=-math.pi / 2.0)
         if events.graze_points.shape[1]:
             self.burst(events.graze_points, GRAZE_GLINTS, BULLET_Z)
+        if events.cleared.shape[1]:
+            self.burst(events.cleared, CLEAR_GLINTS, BULLET_Z)
         pose = self._pose
         for enemy in events.destroyed:  # a handful per tick at most
             pose[:] = _BLANK_POSE

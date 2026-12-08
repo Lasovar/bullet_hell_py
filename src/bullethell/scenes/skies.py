@@ -27,4 +27,15 @@ SKIES: dict[str, Sky] = {
         galaxy_tint=(1.0, 0.6, 0.4),
         seed=2.0,
     ),
+    # Deep teal and sea-green clouds with pale green highlights (no cyan bullets fly here);
+    # cool green-white stars.
+    "aurora": Sky(
+        space=(0.002, 0.008, 0.01),
+        nebula=((0.02, 0.11, 0.08), (0.01, 0.035, 0.11), (0.1, 0.32, 0.22)),
+        nebula_strength=0.45,
+        star_tint=(0.8, 1.0, 0.9),
+        star_tint_amount=0.2,
+        galaxy_tint=(0.5, 1.0, 0.8),
+        seed=3.0,
+    ),
 }
