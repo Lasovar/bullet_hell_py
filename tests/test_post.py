@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
@@ -166,6 +168,23 @@ def test_blurs_centre_on_the_player_and_scale_with_their_signal() -> None:
     assert w["focus"][:2].tolist() == pytest.approx([0.4, 0.8])
     h = hit.uniforms("hit_blur", 1280, 720, 0.0)
     assert h["params"][:3].tolist() == pytest.approx([hit.strength * 0.5, 0.4, 0.8])
+
+
+def test_a_punch_snaps_the_view_and_springs_back() -> None:
+    from bullethell.render.shake import PUNCH_LIFE
+
+    shake = ScreenShake()
+    shake.punch(0.5, 2.0)
+    assert math.hypot(*shake.offset(2.0)) == pytest.approx(0.5)  # always the full size at once
+    swing = [shake.offset(2.0 + t / 240) for t in range(1, 24)]
+    assert min(x * shake.offset(2.0)[0] for x, _ in swing) < 0.0  # springs back past centre
+    assert shake.offset(2.0 + PUNCH_LIFE + 1e-6) == (0.0, 0.0)
+    shake.punch(1.0, 3.0)
+    shake.punch(0.3, 3.01)  # weaker than what is left of the first: ignored
+    assert math.hypot(*shake.offset(3.0)) == pytest.approx(1.0)
+    off = ScreenShake(enabled=False)
+    off.punch(1.0, 0.0)
+    assert off.offset(0.0) == (0.0, 0.0)
 
 
 def test_shake_decays_and_holds_a_rumble() -> None:

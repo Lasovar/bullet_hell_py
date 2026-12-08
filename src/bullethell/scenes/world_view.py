@@ -49,6 +49,7 @@ CORE_COLOR = (2.4, 0.19, 0.53)
 ENGINES = np.array([[-0.6, -2.55, -0.15], [0.6, -2.55, -0.15]])
 FLAME_VOXELS = 9  # length of the flame mesh ("shot"), voxels
 TRAIL_EXPOSURE = 1.0 / 30.0  # seconds of motion a star's trail shows
+ENGINE_LIGHT = (9.0, 1.0, 0.45, 0.12)  # the player's engines: radius, colour
 #: Dark rim (world units) around enemies, so they read against any sky. Bullets need none: their
 #: white-hot cores (lit.frag) already outshine every backdrop.
 ENEMY_OUTLINE = 0.4
@@ -121,8 +122,7 @@ class WorldView:
         self.player_uv = (0.5, 0.5)  # the ship on screen this frame (post effects' focus)
         self.background = BackgroundParams()
         self.flash = 0.0  # warp flash this frame (the scene hands it to the post chain)
-        self.lighting = Lighting(point_count=1)
-        self.lighting.point_lights[0, 3:] = (9.0, 1.0, 0.45, 0.12, 2.5)  # player engine
+        self.lighting = Lighting()
 
     def _stream(self, array: np.ndarray) -> InstanceStream:
         stream = self.renderer.create_instance_stream(array)
@@ -178,10 +178,14 @@ class WorldView:
             0.5 - 0.5 * (bx * x + by * y + bt) / w,
         )
         flicker = math.sin((world.tick + alpha) / 60.0 * 23.0)
-        light = self.lighting.point_lights[0]  # set_lighting copies: update lights first
-        light[:3] = x, y - 3.0, 1.5
-        light[7] = (1.2 + 2.6 * thrust) * (1.0 + 0.25 * flicker)
-        self.lighting.point_count = 1 if world.player.alive else 0
+        lights = self.lighting.point_lights  # set_lighting copies: update lights first
+        count = 0
+        if world.player.alive:  # the engines' glow, then the explosions still flaring
+            lights[0, :7] = x, y - 3.0, 1.5, *ENGINE_LIGHT
+            lights[0, 7] = (1.2 + 2.6 * thrust) * (1.0 + 0.25 * flicker)
+            count = 1
+        count += self.effects.write_lights(lights[count:], alpha)
+        self.lighting.point_count = count
         renderer.set_lighting(self.lighting)
         renderer.draw_background(self.background)
         renderer.draw_instances(self.meshes.get("cube"), self.rail_stream, len(self.rails))

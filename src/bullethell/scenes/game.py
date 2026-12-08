@@ -25,8 +25,13 @@ VALUE = (1.0, 0.95, 0.55, 1.0)
 HIT_PULSE = 10.0  # ticks: decay time of the impact blur and aberration
 HIT_SHAKE = 0.7  # trauma added when the player is hit
 DEATH_SHAKE = 1.0  # ... and when it was the last ship
-KILL_SHAKE = 0.36  # trauma a kill raises the shake to (bigger enemies more, up to KILL_SHAKE_MAX)
-KILL_SHAKE_MAX = 0.5
+#: Punches (world units; a CRT line is about 0.28): every kill visibly jolts the view, bigger
+#: enemies more (a punch alone: trauma noise could cancel part of it); a hit or the last ship's
+#: loss jolts it hard, on top of the trauma.
+KILL_PUNCH = 0.5
+KILL_PUNCH_MAX = 1.0
+HIT_PUNCH = 1.2
+DEATH_PUNCH = 1.8
 WARP_RUMBLE = 0.35  # trauma held at full warp
 
 
@@ -71,10 +76,13 @@ class GameScene(Scene):
         shake, events = self.view.shake, world.events
         shake.tick(TICK_DT)
         shake.hold(WARP_RUMBLE * world.warp.amount(world.tick))
+        now = world.tick / 60.0  # the shake's clock (seconds of world time)
         for enemy in events.destroyed:  # a handful per tick at most
-            shake.kick(min(KILL_SHAKE_MAX, KILL_SHAKE + enemy.points / 6000.0))
+            shake.punch(min(KILL_PUNCH_MAX, KILL_PUNCH + enemy.points / 2000.0), now)
         if events.player_hit:
-            shake.add(HIT_SHAKE if world.player.alive else DEATH_SHAKE)
+            alive = world.player.alive
+            shake.add(HIT_SHAKE if alive else DEATH_SHAKE)
+            shake.punch(HIT_PUNCH if alive else DEATH_PUNCH, now)
             self._hit_tick = world.tick
             try:
                 self.services.post.get(CRTEffect).trigger_glitch()

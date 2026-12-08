@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import numpy as np
@@ -283,7 +284,7 @@ def test_the_last_hit_shakes_hardest_and_game_over_waits_unless_paused() -> None
     assert jolt(scene) == 0.0 and signals.hit == 0.0
 
 
-def test_kills_jolt_slightly_and_never_stack() -> None:
+def test_kills_jolt_the_view_and_never_stack() -> None:
     renderer = FakeRenderer()
     services = make_services(renderer)
     scene = GameScene(services, "stage1")
@@ -291,14 +292,36 @@ def test_kills_jolt_slightly_and_never_stack() -> None:
     grunt_ship = Grunt((0.0, 10.0), (0.0, 10.0), (0.0, 10.0), fire_at=())
     world.events.destroyed.append(grunt_ship)
     scene._react(world)
-    grunt = shake.trauma
+    now = world.tick / 60.0
+    jolt = math.hypot(*shake.offset(now))
+    assert jolt > 0.28 * 1.5  # the punch: over a CRT line and a half
     world.events.destroyed[:] = [grunt_ship] * 5  # a burst
     scene._react(world)
-    assert grunt * grunt * shake.max_offset > 0.25  # about a CRT line at 1080p: visible
-    assert shake.trauma <= grunt  # five kills at once: no bigger
+    assert math.hypot(*shake.offset(now)) == pytest.approx(jolt)  # five at once: no bigger
+    world.tick += 30  # once the first jolt has settled, a turret jolts harder
     world.events.destroyed[:] = [Turret(0.0, 10.0, [])]
     scene._react(world)
-    assert grunt < shake.trauma <= 0.5  # bigger enemies jolt more, but only slightly
+    assert jolt < math.hypot(*shake.offset(world.tick / 60.0)) < 1.5
+
+
+def test_explosions_light_the_ships_around_them_briefly() -> None:
+    from bullethell.scenes.effects import FLASH_LIFE
+
+    renderer = FakeRenderer()
+    services = make_services(renderer)
+    scene = GameScene(services, "stage1")
+    world, effects = scene.world, scene.view.effects
+    lights = np.zeros((3, 8), np.float32)
+    assert effects.write_lights(lights, 0.5) == 0
+    turret = Turret(-6.0, 10.0, [])
+    world.events.destroyed.append(turret)
+    scene._react(world)
+    assert effects.write_lights(lights, 1.0) == 1
+    assert lights[0, :2].tolist() == [turret.x, turret.y] and lights[0, 7] > 4.0
+    for _ in range(FLASH_LIFE):
+        world.events.destroyed.clear()
+        scene._react(world)
+    assert effects.write_lights(lights, 1.0) == 0
 
 
 def test_enemies_are_outlined_and_bullets_are_not() -> None:

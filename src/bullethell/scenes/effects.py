@@ -1,5 +1,5 @@
 """Particle effects: sparks where shots strike, glints off grazed bullets, and ships breaking apart
-into their voxels when destroyed.
+into their voxels when destroyed, each explosion briefly lighting the ships around it.
 
 Visual only: spawned from the world's tick events (``World.events``) with an RNG of their own,
 so gameplay stays deterministic, and drawn as analytic GPU particles (``ParticlePool``), so the
@@ -37,6 +37,13 @@ from bullethell.render.instance import (
 from bullethell.render.renderer import InstanceStream, Renderer
 
 PARTICLES = 32768  # records: a full screen of turrets shattering at once still fits
+#: Explosion light: a point light flaring at each kill (the newest few), fading over its life.
+FLASH_LIFE = 16  # ticks
+FLASH_RADIUS = 14.0  # world units
+FLASH_COLOR = (1.0, 0.62, 0.3)
+FLASH_KILL = 4.0  # intensity, plus FLASH_PER_POINT per point the enemy was worth
+FLASH_PER_POINT = 0.004
+FLASH_DEATH = 9.0
 
 #: Debris drifts back (the ship flies on) and sinks away from the camera.
 DEBRIS_FALL = (0.0, -9.0, -14.0)
@@ -114,11 +121,14 @@ class Effects:
         self.stream: InstanceStream = renderer.create_particle_stream(self.pool.rows)
         self.rng = np.random.default_rng(seed)
         self._pose = new_instances(1)[0]  # scratch: a destroyed ship's last instance row
+        self.flashes: list[tuple[float, float, int, float]] = []  # x, y, birth tick, intensity
         self._point = np.zeros((2, 1), dtype=np.float32)  # scratch: one burst origin
 
     def step(self, world: World) -> None:
         """Once per world tick, after it: age the particles, then spawn this tick's."""
         self.pool.update()
+        tick = self.pool.tick
+        self.flashes = [f for f in self.flashes if tick - f[2] < FLASH_LIFE]
         events = world.events
         if events.hits.shape[1]:
             self.burst(events.hits, HIT_SPARKS, SHOT_Z, direction=-math.pi / 2.0)
@@ -132,6 +142,9 @@ class Effects:
             self.shatter(enemy.mesh, pose, velocity, ENEMY_SHATTER)
             self.burst(self._at(pose[X], pose[Y]), KILL_SPARKS, 0.5)
             self.burst(self._point, FIREBALL, 0.5)
+            self.flashes.append(
+                (float(pose[X]), float(pose[Y]), tick, FLASH_KILL + enemy.points * FLASH_PER_POINT)
+            )
         if events.player_pose is not None:
             x, y, roll, pitch, lean, _ = events.player_pose
             pose[:] = _BLANK_POSE
@@ -140,6 +153,7 @@ class Effects:
             self.shatter("player", pose, (0.0, 0.0), PLAYER_SHATTER)
             self.burst(self._at(x, y + Player.HITBOX_Y), DEATH_SPARKS, BULLET_Z)
             self.burst(self._point, FIREBALL, BULLET_Z)
+            self.flashes.append((x, y, tick, FLASH_DEATH))
 
     def _at(self, x: float, y: float) -> np.ndarray:
         self._point[0, 0], self._point[1, 0] = x, y
@@ -205,6 +219,20 @@ class Effects:
             color=voxels[:, 3:6] * pose[R : B + 1],
             seed=rng.random(n),
         )
+
+    def write_lights(self, lights: np.ndarray, alpha: float) -> int:
+        """Fill point-light rows (``Lighting.point_lights`` layout) with the newest explosions
+        still glowing, at ``alpha`` between ticks; returns how many rows were used."""
+        time = self.pool.tick - 1 + alpha
+        n = 0
+        for x, y, born, intensity in reversed(self.flashes):  # newest first: a few at most
+            if n == len(lights):
+                break
+            fade = 1.0 - max(time - born, 0.0) / FLASH_LIFE
+            if fade > 0.0:
+                lights[n] = (x, y, 2.0, FLASH_RADIUS, *FLASH_COLOR, intensity * fade * fade)
+                n += 1
+        return n
 
     def draw(self, renderer: Renderer, alpha: float) -> None:
         pool = self.pool
