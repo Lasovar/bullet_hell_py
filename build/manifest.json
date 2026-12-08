@@ -2,7 +2,7 @@
   "version": 1,
   "shaders": {
     "crt.frag": {
-      "hash": "a417068853e49d26cfe0dabecc08156ec7412c09d5ae6f3cb05221e2276f2ac0",
+      "hash": "9e6f7de9d5d5e9c7e5ff3481469a70ac2ff86cf745cd4a4f128b6655388ac55c",
       "outputs": [
         "build/shaders/crt.frag.spv",
         "build/shaders/crt.frag.msl",
@@ -31,6 +31,14 @@
         "build/shaders/fullscreen.vert.spv",
         "build/shaders/fullscreen.vert.msl",
         "build/shaders/fullscreen.vert.json"
+      ]
+    },
+    "tonemap.frag": {
+      "hash": "4d4a150a3dcaf89d965552a657d33a2d60feff679d2a514cb442727ad3490e26",
+      "outputs": [
+        "build/shaders/tonemap.frag.spv",
+        "build/shaders/tonemap.frag.msl",
+        "build/shaders/tonemap.frag.json"
       ]
     }
   }
