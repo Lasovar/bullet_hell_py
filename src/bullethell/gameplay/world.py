@@ -26,18 +26,30 @@ from bullethell.gameplay.warp import Warp
 Stage = Callable[["World"], Script]
 
 
+_NO_POINTS = np.empty((2, 0), np.float32)
+
+
 @dataclass(slots=True)
 class TickEvents:
-    """What happened during the last tick (for effects, sound and the HUD)."""
+    """What happened during the last tick (for effects, sound and the HUD).
+
+    ``hits`` and ``graze_points`` are ``(2, k)`` x/y rows: views into the world's buffers,
+    valid until the next tick."""
 
     player_hit: bool = False
     kills: int = 0
     grazes: int = 0
     destroyed: list[Enemy] = field(default_factory=list)  # enemies killed this tick
+    hits: np.ndarray = field(default_factory=lambda: _NO_POINTS)  # shots that struck enemies
+    graze_points: np.ndarray = field(default_factory=lambda: _NO_POINTS)  # bullets grazed
+    #: The ship's pose (x, y, roll, pitch, lean, thrust) when it was hit, before the respawn.
+    player_pose: tuple[float, ...] | None = None
 
     def reset(self) -> None:
         self.player_hit, self.kills, self.grazes = False, 0, 0
         self.destroyed.clear()
+        self.hits = self.graze_points = _NO_POINTS
+        self.player_pose = None
 
 
 class World:
@@ -82,6 +94,8 @@ class World:
         self._pair_d2, self._pair_tmp = np.empty(s * e, np.float32), np.empty(s * e, np.float32)
         self._shot_hits = np.empty(s, bool)
         self._shot_target = np.empty(s, np.intp)
+        self._hit_points = np.empty((2, s), np.float32)  # TickEvents.hits
+        self._graze_points = np.empty((2, n), np.float32)  # TickEvents.graze_points
 
         self.stage_task = self.run(stage(self)) if stage is not None else None
 
@@ -205,6 +219,10 @@ class World:
                     self.grazes += grazes
                     self.events.grazes = grazes
                     self.score += grazes * self.GRAZE_POINTS
+                    grazed = np.flatnonzero(graze)  # small: only this tick's grazes
+                    points = self.events.graze_points = self._graze_points[:, :grazes]
+                    np.take(pool.x, grazed, out=points[0])
+                    np.take(pool.y, grazed, out=points[1])
         if n_enemies and not hit:
             e = self.enemies
             d2 = collision.distance_sq(
@@ -223,11 +241,14 @@ class World:
                 self._tmp[:n_enemies],
             )
             hit = bool(body.any())
-        if hit and player.hit():
-            self.events.player_hit = True
-            pool.clear()  # a fresh start after losing a ship
-            if not player.alive:
-                self.died_at = self.tick
+        if hit:
+            pose = player.pose(1.0)  # where it was hit: ``hit`` respawns the ship
+            if player.hit():
+                self.events.player_hit = True
+                self.events.player_pose = pose
+                pool.clear()  # a fresh start after losing a ship
+                if not player.alive:
+                    self.died_at = self.tick
 
     def _shots_vs_enemies(self, m: int) -> None:
         shots = self.shots
@@ -256,6 +277,9 @@ class World:
             return
         target = np.argmax(pair, axis=1, out=self._shot_target[:k])  # first enemy each shot hits
         slots, victims = live[hits], target[hits]  # small: only shots that hit this tick
+        points = self.events.hits = self._hit_points[:, : slots.size]
+        np.take(shots.x, slots, out=points[0])
+        np.take(shots.y, slots, out=points[1])
         damage = np.bincount(victims, weights=shots.damage[slots], minlength=m)
         shots.kill(slots)
         members = self.enemies.members

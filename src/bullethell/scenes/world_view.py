@@ -25,9 +25,11 @@ from bullethell.render.instance import (
     Y,
     Z,
     new_instances,
+    rotation,
 )
 from bullethell.render.renderer import BackgroundParams, InstanceStream, Lighting, Renderer
 from bullethell.render.shake import ScreenShake
+from bullethell.scenes.effects import Effects
 from bullethell.scenes.skies import SKIES
 
 ENEMY_ROWS = 64  # per enemy mesh
@@ -45,17 +47,6 @@ CORE_COLOR = (1.0, 0.08, 0.22)  # hot red: stands out on the pale hull and from 
 ENGINES = np.array([[-0.6, -2.55, -0.15], [0.6, -2.55, -0.15]])
 FLAME_VOXELS = 9  # length of the flame mesh ("shot"), voxels
 TRAIL_EXPOSURE = 1.0 / 30.0  # seconds of motion a star's trail shows
-
-
-def rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:
-    """The lit shader's model rotation, ``Rz(yaw) @ Rx(pitch) @ Ry(roll)`` (cold path)."""
-    cy, sy = math.cos(yaw), math.sin(yaw)
-    cp, sp = math.cos(pitch), math.sin(pitch)
-    cr, sr = math.cos(roll), math.sin(roll)
-    rz = np.array([[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]])
-    rx = np.array([[1.0, 0.0, 0.0], [0.0, cp, -sp], [0.0, sp, cp]])
-    ry = np.array([[cr, 0.0, sr], [0.0, 1.0, 0.0], [-sr, 0.0, cr]])
-    return rz @ rx @ ry
 
 
 def frame_rails(half_width: float, half_height: float, size: float = RAIL_VOXEL) -> np.ndarray:
@@ -114,6 +105,8 @@ class WorldView:
         self.player_stream = self._stream(self.player_rows)
         self.rails = frame_rails(field.half_width, field.half_height)
         self.rail_stream = self._stream(self.rails)
+        self.effects = Effects(renderer, meshes)
+        self._streams.append(self.effects.stream)
 
         self.camera = Camera()
         self._aspect = 0.0
@@ -153,6 +146,11 @@ class WorldView:
             self._clip_rows = self.camera.view_proj(aspect)[[0, 1, 3]].tolist()
             self._aspect = aspect
 
+    def step(self) -> None:
+        """Once per world tick, after it: the view's own animation (particles from this tick's
+        events). Not called while paused, so particles hold still with the world."""
+        self.effects.step(self.world)
+
     def render(self, renderer: Renderer, alpha: float, *, shake: bool = True) -> None:
         """Draw the world at ``alpha`` between ticks; ``shake`` False holds the camera still (the
         game is paused or over)."""
@@ -187,6 +185,7 @@ class WorldView:
         self._draw_player(renderer, pose, flicker, alpha)
         self._draw_pool(renderer, world.shots, self.shot_stream, alpha)
         self._draw_pool(renderer, world.bullets, self.bullet_stream, alpha)
+        self.effects.draw(renderer, alpha)
 
     def _update_background(self, alpha: float) -> None:
         """Sky of the current level, scrolled by the distance flown; star trails and the flash

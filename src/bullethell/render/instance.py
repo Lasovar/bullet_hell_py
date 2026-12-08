@@ -13,6 +13,8 @@ Pools keep their instance arrays in this layout so they can be uploaded as they 
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 INSTANCE_FLOATS = 12
@@ -25,3 +27,14 @@ def new_instances(count: int, scale: float = 1.0) -> np.ndarray:
     rows[:, SCALE] = scale
     rows[:, R : B + 1] = 1.0
     return rows
+
+
+def rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:
+    """The lit shader's model rotation, ``Rz(yaw) @ Rx(pitch) @ Ry(roll)`` (cold path)."""
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cr, sr = math.cos(roll), math.sin(roll)
+    rz = np.array([[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]])
+    rx = np.array([[1.0, 0.0, 0.0], [0.0, cp, -sp], [0.0, sp, cp]])
+    ry = np.array([[cr, 0.0, sr], [0.0, 1.0, 0.0], [-sr, 0.0, cr]])
+    return rz @ rx @ ry

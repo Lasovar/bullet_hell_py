@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,6 +10,8 @@ from bullethell.core.clock import FixedStepClock
 from bullethell.core.input import Action, InputState
 from bullethell.game import Services, Settings
 from bullethell.gameplay.emitters import Point
+from bullethell.gameplay.enemies.grunt import Grunt
+from bullethell.gameplay.enemies.turret import Turret
 from bullethell.gameplay.patterns import Ring
 from bullethell.gameplay.styles import PINK_ORB
 from bullethell.gameplay.warp import Warp
@@ -285,14 +286,15 @@ def test_kills_jolt_slightly_and_never_stack() -> None:
     services = make_services(renderer)
     scene = GameScene(services, "stage1")
     world, shake = scene.world, scene.view.shake
-    world.events.destroyed.append(SimpleNamespace(points=100))
+    grunt_ship = Grunt((0.0, 10.0), (0.0, 10.0), (0.0, 10.0), fire_at=())
+    world.events.destroyed.append(grunt_ship)
     scene._react(world)
     grunt = shake.trauma
-    world.events.destroyed[:] = [SimpleNamespace(points=100)] * 5  # a burst
+    world.events.destroyed[:] = [grunt_ship] * 5  # a burst
     scene._react(world)
     assert grunt * grunt * shake.max_offset > 0.25  # about a CRT line at 1080p: visible
     assert shake.trauma <= grunt  # five kills at once: no bigger
-    world.events.destroyed[:] = [SimpleNamespace(points=1000)]
+    world.events.destroyed[:] = [Turret(0.0, 10.0, [])]
     scene._react(world)
     assert grunt < shake.trauma <= 0.5  # bigger enemies jolt more, but only slightly
 

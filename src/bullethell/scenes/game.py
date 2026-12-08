@@ -66,7 +66,8 @@ class GameScene(Scene):
             self.services.scenes.push(GameOverScene(self.services, self))
 
     def _react(self, world: World) -> None:
-        """Visual reactions to this tick's events: shake, impact pulse, CRT glitch."""
+        """Visual reactions to this tick's events: particles, shake, impact pulse, CRT glitch."""
+        self.view.step()
         shake, events = self.view.shake, world.events
         shake.tick(TICK_DT)
         shake.hold(WARP_RUMBLE * world.warp.amount(world.tick))
