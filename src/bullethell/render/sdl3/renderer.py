@@ -18,6 +18,7 @@ import numpy as np
 from bullethell.render.camera import Camera
 from bullethell.render.instance import INSTANCE_FLOATS
 from bullethell.render.mesh import VERTEX_FLOATS
+from bullethell.render.particles import PARTICLE_FLOATS
 from bullethell.render.post.effect import SOURCE, PostChain
 from bullethell.render.renderer import (
     BackgroundParams,
@@ -71,6 +72,9 @@ class SDL3GPURenderer(Renderer):
         self._streams: list[InstanceBuffer | None] = []
         #: (mesh, stream, first, count, clip) per queued draw
         self._draws: list[tuple[MeshHandle, InstanceStream, int, int, bool]] = []
+        #: (mesh, stream, count, time) per queued particle draw
+        self._particle_draws: list[tuple[MeshHandle, InstanceStream, int, float]] = []
+        self._particle_clock = np.zeros(4, dtype=np.float32)  # particle.vert cbuffer Particles
         self._chain: PostChain | None = None
         self._camera: Camera | None = None
         self._camera_key: tuple | None = None
@@ -110,6 +114,12 @@ class SDL3GPURenderer(Renderer):
         self._screen_uniforms = np.zeros(4, dtype=np.float32)  # text.vert cbuffer Screen
 
         self.pipelines.add("lit_instanced", "lit.vert", "lit.frag", self._describe_lit)
+        self.pipelines.add(
+            "particles",
+            "particle.vert",
+            "lit.frag",
+            lambda vs, fs: self._describe_lit(vs, fs, instance_floats=PARTICLE_FLOATS),
+        )
         self.pipelines.add(
             "background", "fullscreen.vert", "background.frag", self._describe_background
         )
@@ -193,6 +203,7 @@ class SDL3GPURenderer(Renderer):
         self._sky_ptr = self._sky.ctypes.data
         self._clip_ptrs = (self._clip_off.ctypes.data, self._clip_rect.ctypes.data)
         self._screen_uniforms_ptr = self._screen_uniforms.ctypes.data
+        self._particle_clock_ptr = self._particle_clock.ctypes.data
 
     # -- setup helpers ---------------------------------------------------------------------
 
@@ -212,18 +223,22 @@ class SDL3GPURenderer(Renderer):
         check(sampler, "SDL_CreateGPUSampler")
         return sampler
 
-    def _describe_lit(self, vs, fs) -> sdl3.SDL_GPUGraphicsPipelineCreateInfo:
+    def _describe_lit(
+        self, vs, fs, *, instance_floats: int = INSTANCE_FLOATS
+    ) -> sdl3.SDL_GPUGraphicsPipelineCreateInfo:
+        """Instanced voxel meshes: the lit pipeline, and (with particle records as instances)
+        the particle pipeline."""
         buffers = (sdl3.SDL_GPUVertexBufferDescription * 2)(
             sdl3.SDL_GPUVertexBufferDescription(
                 slot=0, pitch=VERTEX_FLOATS * 4, input_rate=sdl3.SDL_GPU_VERTEXINPUTRATE_VERTEX
             ),
             sdl3.SDL_GPUVertexBufferDescription(
-                slot=1, pitch=INSTANCE_FLOATS * 4, input_rate=sdl3.SDL_GPU_VERTEXINPUTRATE_INSTANCE
+                slot=1, pitch=instance_floats * 4, input_rate=sdl3.SDL_GPU_VERTEXINPUTRATE_INSTANCE
             ),
         )
-        # Vertex: pos, normal, (colour, ao), (emission, unused). Instance: three float4 rows.
+        # Vertex: pos, normal, (colour, ao), (emission, unused). Instance: float4 rows.
         layout = ((0, _F3, 0), (0, _F3, 12), (0, _F4, 24), (0, _F2, 40))
-        layout += ((1, _F4, 0), (1, _F4, 16), (1, _F4, 32))
+        layout += tuple((1, _F4, 16 * row) for row in range(instance_floats // 4))
         attributes = (sdl3.SDL_GPUVertexAttribute * len(layout))(
             *(
                 sdl3.SDL_GPUVertexAttribute(location=i, buffer_slot=slot, format=fmt, offset=off)
@@ -350,6 +365,12 @@ class SDL3GPURenderer(Renderer):
         self._streams.append(InstanceBuffer(self.ctx, array))
         return InstanceStream(len(self._streams) - 1, array.shape[0])
 
+    def create_particle_stream(self, array: np.ndarray) -> InstanceStream:
+        if array.ndim != 2 or array.shape[1] != PARTICLE_FLOATS:
+            raise ValueError(f"particle streams are (N, {PARTICLE_FLOATS}) float32 arrays")
+        self._streams.append(InstanceBuffer(self.ctx, array))
+        return InstanceStream(len(self._streams) - 1, array.shape[0])
+
     def release_instance_stream(self, stream: InstanceStream) -> None:
         # SDL defers the actual release until frames in flight are done with the buffers.
         buffer = self._streams[stream.id]
@@ -361,6 +382,7 @@ class SDL3GPURenderer(Renderer):
 
     def begin_frame(self) -> bool:
         self._draws.clear()
+        self._particle_draws.clear()
         self._clip_rect[:] = self._clip_off
         self._text.clear()
         self._hud_text.clear()
@@ -414,8 +436,12 @@ class SDL3GPURenderer(Renderer):
         if count > 0:
             self._draws.append((mesh, stream, first, count, clip))
 
-    def draw_particles(self, pool: object) -> None:
-        raise NotImplementedError("analytic GPU particles arrive in M6")
+    def draw_particles(
+        self, mesh: MeshHandle, stream: InstanceStream, count: int, time: float
+    ) -> None:
+        count = min(count, stream.capacity)
+        if count > 0:
+            self._particle_draws.append((mesh, stream, count, time))
 
     def post_process(self, chain: PostChain) -> None:
         self._chain = chain
@@ -463,6 +489,8 @@ class SDL3GPURenderer(Renderer):
         upload_counts: dict[int, int] = {}
         for _, stream, first, count, _ in self._draws:
             upload_counts[stream.id] = max(upload_counts.get(stream.id, 0), first + count)
+        for _, stream, count, _ in self._particle_draws:
+            upload_counts[stream.id] = max(upload_counts.get(stream.id, 0), count)
         staged = [(self._streams[sid], n) for sid, n in upload_counts.items()]
         if self._text.count:
             staged.append((self._text_buffer, self._text.count))
@@ -539,6 +567,8 @@ class SDL3GPURenderer(Renderer):
                 sdl3.SDL_DrawGPUIndexedPrimitives(scene, index_count, count, 0, 0, 0)
                 stats.draw_calls += 1
                 stats.instances += count
+        if self._particle_draws:
+            self._draw_particle_queue(cmd, scene)
         sdl3.SDL_EndGPURenderPass(scene)
 
         # 4. Post chain; the last pass of the last effect writes `final`. Game UI text goes
@@ -572,6 +602,32 @@ class SDL3GPURenderer(Renderer):
             self._finish_capture(cmd, capture, out_w, out_h)
         else:
             check(sdl3.SDL_SubmitGPUCommandBuffer(cmd), "SDL_SubmitGPUCommandBuffer")
+
+    def _draw_particle_queue(self, cmd, scene) -> None:
+        """Particle draws, after the opaque meshes in the scene pass: cubes, depth-tested, lit
+        like every voxel; the vertex shader places each one from its record and the time."""
+        sdl3.SDL_BindGPUGraphicsPipeline(scene, self.pipelines.get("particles"))
+        sdl3.SDL_PushGPUVertexUniformData(
+            cmd, 0, self._frame_uniforms_ptr, self._frame_uniforms.nbytes
+        )
+        sdl3.SDL_PushGPUFragmentUniformData(cmd, 0, self._lighting_ptr, self._lighting.nbytes)
+        sdl3.SDL_PushGPUFragmentUniformData(cmd, 1, self._clip_ptrs[False], 16)
+        clock = self._particle_clock
+        for mesh, stream, count, now in self._particle_draws:
+            clock[0] = now
+            sdl3.SDL_PushGPUVertexUniformData(cmd, 1, self._particle_clock_ptr, clock.nbytes)
+            vb, ib, index_count = self._meshes[mesh.id]
+            self._mesh_bindings[0].buffer = vb
+            self._mesh_bindings[1].buffer = self._streams[stream.id].buffer
+            self._mesh_bindings[1].offset = 0
+            self._index_binding.buffer = ib
+            sdl3.SDL_BindGPUVertexBuffers(scene, 0, self._mesh_bindings, 2)
+            sdl3.SDL_BindGPUIndexBuffer(
+                scene, self._refs["_index_binding"], sdl3.SDL_GPU_INDEXELEMENTSIZE_16BIT
+            )
+            sdl3.SDL_DrawGPUIndexedPrimitives(scene, index_count, count, 0, 0, 0)
+            self.stats.draw_calls += 1
+            self.stats.particles += count
 
     def _draw_nebula(self, cmd, scene_w: int, scene_h: int) -> None:
         width = max(1, -(-scene_w // NEBULA_DIVISOR))

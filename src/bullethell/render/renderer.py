@@ -88,11 +88,12 @@ class RenderStats:
     draw_calls: int = 0
     render_passes: int = 0
     instances: int = 0
+    particles: int = 0  # particle records drawn (live or expired within the drawn range)
     uploaded_bytes: int = 0
     glyphs: int = 0
 
     def reset(self) -> None:
-        self.draw_calls = self.render_passes = self.instances = 0
+        self.draw_calls = self.render_passes = self.instances = self.particles = 0
         self.uploaded_bytes = self.glyphs = 0
 
 
@@ -115,6 +116,11 @@ class Renderer(ABC):
     @abstractmethod
     def create_instance_stream(self, array: np.ndarray) -> InstanceStream:
         """Register a preallocated ``(N, INSTANCE_FLOATS)`` float32 array as a GPU stream."""
+
+    @abstractmethod
+    def create_particle_stream(self, array: np.ndarray) -> InstanceStream:
+        """Register a preallocated ``(N, PARTICLE_FLOATS)`` float32 array of particle records
+        (``render.particles``) as a GPU stream; released like an instance stream."""
 
     @abstractmethod
     def release_instance_stream(self, stream: InstanceStream) -> None:
@@ -156,8 +162,12 @@ class Renderer(ABC):
         applies the clip rect, if one is set."""
 
     @abstractmethod
-    def draw_particles(self, pool: object) -> None:
-        """Analytic GPU particles (M6)."""
+    def draw_particles(
+        self, mesh: MeshHandle, stream: InstanceStream, count: int, time: float
+    ) -> None:
+        """Draw particle records ``0 .. count`` of a particle stream as ``mesh``, as they are at
+        ``time`` (ticks of the particle pool's clock, fractional). Records outside their life
+        draw nothing."""
 
     @abstractmethod
     def post_process(self, chain: PostChain) -> None:

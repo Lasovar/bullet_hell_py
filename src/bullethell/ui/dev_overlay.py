@@ -58,6 +58,7 @@ class DevOverlay:
             f"ticks {game.ticks_last_frame}/frame   alpha {clock.alpha:4.2f}"
             f"   dropped {clock.dropped_time:5.2f} s",
             f"gpu  passes {g.render_passes}  draws {g.draw_calls}  instances {g.instances}"
+            f"  particles {g.particles}"
             f"  upload {g.uploaded_bytes / 1024:6.1f} KB  glyphs {g.glyphs}",
             "  ".join(f"{k} {v}" for k, v in counts.items()),
         ]

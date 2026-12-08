@@ -1,4 +1,4 @@
-"""Struct-of-arrays pools for bulk entities (bullets now, particles in M6).
+"""Struct-of-arrays pools for bulk entities: bullets (gameplay) and particles (visual).
 
 Hot path: every per-tick and per-frame operation is a handful of NumPy calls over whole arrays,
 all into preallocated buffers. Nothing loops over bullets in Python and no bullet is an object.
@@ -14,6 +14,7 @@ import numpy as np
 
 from bullethell.core.clock import TICK_DT
 from bullethell.core.interp import lerp_into
+from bullethell.render import particles as P
 from bullethell.render.instance import (
     EMISSION,
     PITCH,
@@ -381,3 +382,80 @@ class BulletPool(Pool):
         scratch *= TICK_DT
         np.multiply(scratch, self._g_spin[:n], out=rows[:, PITCH])
         return n
+
+
+class ParticlePool(Pool):
+    """Analytic particles: one spawn record per slot in ``rows`` (layout: ``render.particles``),
+    which is also the GPU instance buffer, uploaded as it is. The vertex shader computes each
+    particle's state from its record and the time, so a particle is written once, when spawned.
+
+    ``tick`` is the pool's clock (``update`` advances it); records store their birth tick. Draw
+    rows ``[:high]`` at time ``tick - 1 + alpha``: dead slots in that range are expired records
+    (``life`` 0 after ``clear``), which the shader draws as nothing. Particles never need
+    ``live``, so ``update`` only shrinks ``high``, without making an index array.
+    """
+
+    def __init__(self, capacity: int) -> None:
+        super().__init__(capacity)
+        self.rows = np.zeros((capacity, P.PARTICLE_FLOATS), dtype=F32)
+        self.tick = 0
+        self._end = np.empty(capacity, dtype=F32)
+        self._expired = np.empty(capacity, dtype=bool)
+
+    def update(self) -> None:
+        """Advance the clock one tick and free the particles whose life is over."""
+        self.tick += 1
+        n = self.high
+        if not n:
+            return
+        end, expired = self._end[:n], self._expired[:n]
+        np.add(self.rows[:n, P.BIRTH], self.rows[:n, P.LIFE], out=end)
+        np.less_equal(end, self.tick, out=expired)
+        if self.kill_where(expired):
+            alive = self.alive[:n]
+            last = n - 1 - int(np.argmax(alive[::-1]))  # highest alive slot (0 if none)
+            self.high = last + 1 if alive[last] else 0
+
+    def clear(self) -> None:
+        super().clear()
+        self.rows[:, P.LIFE] = 0.0  # nothing left for the shader to draw
+
+    def spawn(
+        self,
+        n: int,
+        *,
+        x: np.ndarray | float,
+        y: np.ndarray | float,
+        z: np.ndarray | float = 0.0,
+        vx: np.ndarray | float = 0.0,
+        vy: np.ndarray | float = 0.0,
+        vz: np.ndarray | float = 0.0,
+        size: np.ndarray | float = 0.2,
+        life: np.ndarray | float = 30.0,
+        drag: np.ndarray | float = 0.0,
+        accel: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        spin: np.ndarray | float = 0.0,
+        stretch: float = 0.0,
+        emission: np.ndarray | float = 0.0,
+        color: np.ndarray | tuple[float, float, float] = (1.0, 1.0, 1.0),
+        seed: np.ndarray | float = 0.0,
+    ) -> int:
+        """Spawn ``n`` particles born now. Each field is a scalar shared by all of them or an
+        ``(n,)`` array (``color``: an rgb tuple or ``(n, 3)``). Returns how many were spawned
+        (fewer when the pool is full: the newest are dropped)."""
+        slots = self.allocate(n)
+        k = slots.size
+        if not k:
+            return 0
+        rows = self.rows
+        columns = (
+            (P.PX, x), (P.PY, y), (P.PZ, z), (P.SIZE, size),
+            (P.VX, vx), (P.VY, vy), (P.VZ, vz), (P.DRAG, drag),
+            (P.AX, accel[0]), (P.AY, accel[1]), (P.AZ, accel[2]), (P.SPIN, spin),
+            (P.BIRTH, self.tick), (P.LIFE, life), (P.STRETCH, stretch), (P.GLOW, emission),
+            (P.SEED, seed),
+        )  # fmt: skip
+        for column, value in columns:  # per field (20), not per particle
+            rows[slots, column] = value if np.ndim(value) == 0 else value[:k]
+        rows[slots, P.PR : P.PB + 1] = color if np.ndim(color) == 1 else color[:k]
+        return k

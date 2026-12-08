@@ -35,6 +35,7 @@ class FakeRenderer(Renderer):
         self.clip: tuple | None = None
         self.text: list[str] = []
         self.backgrounds: list[tuple] = []
+        self.particle_draws: list[tuple[int, int, int, float]] = []
 
     def create_mesh(self, vertices, indices) -> MeshHandle:
         self.meshes += 1
@@ -47,12 +48,16 @@ class FakeRenderer(Renderer):
         self.streams[sid] = array
         return InstanceStream(sid, array.shape[0])
 
+    def create_particle_stream(self, array: np.ndarray) -> InstanceStream:
+        return self.create_instance_stream(array)
+
     def release_instance_stream(self, stream: InstanceStream) -> None:
         del self.streams[stream.id]
         self.released.append(stream.id)
 
     def begin_frame(self) -> bool:
         self.draws.clear()
+        self.particle_draws.clear()
         self.text.clear()
         self.clip = None
         return True
@@ -70,7 +75,10 @@ class FakeRenderer(Renderer):
         assert stream.id in self.streams and first + count <= stream.capacity
         self.draws.append((mesh.id, stream.id, first, count, clip))
 
-    def draw_particles(self, pool) -> None: ...
+    def draw_particles(self, mesh, stream, count, time) -> None:
+        assert stream.id in self.streams and count <= stream.capacity
+        self.particle_draws.append((mesh.id, stream.id, count, time))
+
     def post_process(self, chain) -> None: ...
 
     def draw_text(

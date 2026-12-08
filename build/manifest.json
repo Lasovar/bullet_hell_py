@@ -151,6 +151,14 @@
         "build/shaders/nebula.frag.json"
       ]
     },
+    "particle.vert": {
+      "hash": "fcc14eaf432f251df333f30115c4a51b6df120be46bef194b1680e1ada0bdfa0",
+      "outputs": [
+        "build/shaders/particle.vert.spv",
+        "build/shaders/particle.vert.msl",
+        "build/shaders/particle.vert.json"
+      ]
+    },
     "text.frag": {
       "hash": "49478373913629c36a1aea508398a21cf3a42e8a1a5c08a34f8292b9f7727a92",
       "outputs": [
