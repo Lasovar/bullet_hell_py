@@ -8,6 +8,9 @@ classDiagram
   class manifest {
   }
   style manifest fill:#99DDFF
+  class meshes {
+  }
+  style meshes fill:#99DDFF
   class watcher {
   }
   style watcher fill:#99DDFF
@@ -47,6 +50,9 @@ classDiagram
   class camera {
   }
   style camera fill:#BBCC33
+  class instance {
+  }
+  style instance fill:#BBCC33
   class mesh {
   }
   style mesh fill:#BBCC33
@@ -92,6 +98,9 @@ classDiagram
   class text {
   }
   style text fill:#BBCC33
+  class uniforms {
+  }
+  style uniforms fill:#BBCC33
   class scenes {
   }
   style scenes fill:#AAAA00
@@ -110,21 +119,35 @@ classDiagram
   class build_assets {
   }
   style build_assets fill:#EEDD88
+  class mesher {
+  }
+  style mesher fill:#EEDD88
+  class placeholders {
+  }
+  style placeholders fill:#EEDD88
   class png {
   }
   style png fill:#EEDD88
+  class vox {
+  }
+  style vox fill:#EEDD88
   class ui {
   }
   style ui fill:#EE8866
   class dev_overlay {
   }
   style dev_overlay fill:#EE8866
+  meshes --> bullethell
+  meshes --> paths
+  meshes --> mesh
+  meshes --> renderer
   watcher --> bullethell
   watcher --> paths
   watcher --> build_assets
   events --> input
   events --> sdl
   input --> sdl
+  game --> meshes
   game --> watcher
   game --> clock
   game --> events
@@ -143,7 +166,9 @@ classDiagram
   main --> build_assets
   camera --> matrices
   crt --> effect
+  crt --> uniforms
   tonemap --> effect
+  tonemap --> uniforms
   buffers --> context
   buffers --> sdl
   context --> sdl
@@ -151,6 +176,8 @@ classDiagram
   pipelines --> sdl
   pipelines --> shaders
   renderer --> camera
+  renderer --> instance
+  renderer --> mesh
   renderer --> effect
   renderer --> renderer
   renderer --> buffers
@@ -159,6 +186,7 @@ classDiagram
   renderer --> sdl
   renderer --> targets
   renderer --> text
+  renderer --> uniforms
   renderer --> png
   sdl --> paths
   shaders --> bullethell
@@ -177,13 +205,22 @@ classDiagram
   sandbox --> input
   sandbox --> interp
   sandbox --> camera
-  sandbox --> mesh
+  sandbox --> instance
   sandbox --> renderer
   sandbox --> pause
   sandbox --> scene
   build_assets --> bullethell
   build_assets --> manifest
   build_assets --> paths
+  build_assets --> render
+  build_assets --> mesh
+  build_assets --> tools
+  build_assets --> mesher
+  build_assets --> vox
+  mesher --> mesh
+  placeholders --> bullethell
+  placeholders --> paths
+  placeholders --> vox
   dev_overlay --> text
   renderer ..> camera
   renderer ..> effect

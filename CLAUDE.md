@@ -16,7 +16,8 @@ Top-down space bullet hell in Python. Voxel-art 3D models on a 2D gameplay plane
 ## Commands
 - `./run.sh` / `run.bat`: install uv if missing, then `uv run game`
 - `uv run game`: incremental asset build, then launch
-- `uv run game --dev`: shader hot-reload + dev overlay (F3 overlay, F2 CRT on/off, F4 glitch)
+- `uv run game --dev`: shader and model (`.vox`) hot-reload + dev overlay (F3 overlay, F2 CRT on/off, F4 glitch)
+- `uv run python -m bullethell.tools.placeholders`: regenerate the placeholder `.vox` models
 - `uv run game --frames N [--no-vsync] [--count N] [--capture out.png]`: benchmark run with a frame-stats summary; `--capture` saves a frame via GPU readback (screen capture is not permitted on the dev Mac)
 - `uv run build-assets [--force]`: rebuild shaders/meshes only
 - `uv run pytest`: tests
