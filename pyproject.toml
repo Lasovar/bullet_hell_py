@@ -1,0 +1,35 @@
+[project]
+name = "bullethell"
+version = "0.1.0"
+description = "Top-down voxel space bullet hell with SDL GPU shaders"
+requires-python = "==3.13.*"
+dependencies = [
+    "pysdl3==0.9.12b1",
+    "numpy>=2.3",
+]
+
+[project.scripts]
+game = "bullethell.main:main"
+build-assets = "bullethell.tools.build_assets:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4",
+    "ruff>=0.14",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.12,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests"]
+extend-exclude = [".claude", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
