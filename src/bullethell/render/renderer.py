@@ -92,6 +92,10 @@ class Renderer(ABC):
     def create_instance_stream(self, array: np.ndarray) -> InstanceStream:
         """Register a preallocated ``(N, INSTANCE_FLOATS)`` float32 array as a GPU stream."""
 
+    @abstractmethod
+    def release_instance_stream(self, stream: InstanceStream) -> None:
+        """Free a stream's GPU buffers (e.g. when a scene ends); the handle is then invalid."""
+
     # -- frame -------------------------------------------------------------------------------
 
     @abstractmethod
@@ -108,8 +112,22 @@ class Renderer(ABC):
     def set_lighting(self, lighting: Lighting) -> None: ...
 
     @abstractmethod
-    def draw_instances(self, mesh: MeshHandle, stream: InstanceStream, count: int) -> None:
-        """Draw the first ``count`` rows of ``stream`` as instances of ``mesh``."""
+    def set_clip_rect(self, rect: tuple[float, float, float, float] | None) -> None:
+        """World-space ``(xmin, ymin, xmax, ymax)`` on the gameplay plane: clipped draws discard
+        everything outside it (the playfield edge). Reset to ``None`` every frame."""
+
+    @abstractmethod
+    def draw_instances(
+        self,
+        mesh: MeshHandle,
+        stream: InstanceStream,
+        count: int,
+        *,
+        first: int = 0,
+        clip: bool = True,
+    ) -> None:
+        """Draw rows ``first .. first + count`` of ``stream`` as instances of ``mesh``; ``clip``
+        applies the clip rect, if one is set."""
 
     @abstractmethod
     def draw_particles(self, pool: object) -> None:

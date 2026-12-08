@@ -54,7 +54,7 @@
       ]
     },
     "lit.frag": {
-      "hash": "0a0116cce7acfe51faf657ba830d389041e8e73b1743f60fd0986a47cb2e59f7",
+      "hash": "6af4c9c88cc02500e323d8734fc803062dccd3b9a1cdf9f65ff92af8f55ead96",
       "outputs": [
         "build/shaders/lit.frag.spv",
         "build/shaders/lit.frag.msl",

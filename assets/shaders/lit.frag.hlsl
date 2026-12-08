@@ -1,6 +1,7 @@
 // Lit instanced meshes, per pixel: sun (wrapped by AO), sky/ground hemisphere ambient x AO,
 // up to 4 point lights, a rim light that keeps silhouettes readable against space, unlit
 // emission, and the hit flash. Output is linear HDR (the tonemap pass maps it to the display).
+// Clipped draws discard fragments outside a world-space rect (the playfield edge).
 
 cbuffer Lighting : register(b0, space3)
 {
@@ -14,6 +15,11 @@ cbuffer Lighting : register(b0, space3)
     float4 counts;     // x: point lights in use
 };
 
+cbuffer Clip : register(b1, space3)
+{
+    float4 clip_rect;  // world xy (min, max); min > max disables clipping
+};
+
 struct PSInput
 {
     [[vk::location(0)]] float3 world_pos : TEXCOORD0;
@@ -24,6 +30,10 @@ struct PSInput
 
 float4 main(PSInput input) : SV_Target0
 {
+    float2 p = input.world_pos.xy;
+    if (clip_rect.x <= clip_rect.z && (any(p < clip_rect.xy) || any(p > clip_rect.zw)))
+        discard;
+
     float3 n = normalize(input.normal);
     float3 albedo = input.albedo_ao.rgb;
     float ao = input.albedo_ao.a;

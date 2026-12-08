@@ -61,8 +61,9 @@ class SDL3GPURenderer(Renderer):
         self._text_buffer = InstanceBuffer(ctx, self._text.array)
 
         self._meshes: list[list] = []  # [vertex buffer, index buffer, index count]
-        self._streams: list[InstanceBuffer] = []
-        self._draws: list[tuple[MeshHandle, InstanceStream, int]] = []
+        self._streams: list[InstanceBuffer | None] = []
+        #: (mesh, stream, first, count, clip) per queued draw
+        self._draws: list[tuple[MeshHandle, InstanceStream, int, int, bool]] = []
         self._chain: PostChain | None = None
         self._camera: Camera | None = None
         self._camera_key: tuple | None = None
@@ -84,6 +85,9 @@ class SDL3GPURenderer(Renderer):
             ("counts", 4),
         )
         self.set_lighting(Lighting())
+        # lit.frag cbuffer Clip: world-space rect; min > max means "no clipping".
+        self._clip_off = np.array([1.0, 1.0, -1.0, -1.0], dtype=np.float32)
+        self._clip_rect = self._clip_off.copy()
         self._screen_uniforms = np.zeros(4, dtype=np.float32)  # text.vert cbuffer Screen
 
         self.pipelines.add("lit_instanced", "lit.vert", "lit.frag", self._describe_lit)
@@ -141,6 +145,7 @@ class SDL3GPURenderer(Renderer):
         }
         self._frame_uniforms_ptr = self._frame_uniforms.ctypes.data
         self._lighting_ptr = self._lighting.ctypes.data
+        self._clip_ptrs = (self._clip_off.ctypes.data, self._clip_rect.ctypes.data)
         self._screen_uniforms_ptr = self._screen_uniforms.ctypes.data
 
     # -- setup helpers ---------------------------------------------------------------------
@@ -281,10 +286,18 @@ class SDL3GPURenderer(Renderer):
         self._streams.append(InstanceBuffer(self.ctx, array))
         return InstanceStream(len(self._streams) - 1, array.shape[0])
 
+    def release_instance_stream(self, stream: InstanceStream) -> None:
+        # SDL defers the actual release until frames in flight are done with the buffers.
+        buffer = self._streams[stream.id]
+        if buffer is not None:
+            buffer.release()
+            self._streams[stream.id] = None
+
     # -- frame -----------------------------------------------------------------------------
 
     def begin_frame(self) -> bool:
         self._draws.clear()
+        self._clip_rect[:] = self._clip_off
         self._text.clear()
         self._chain = None
         return not (sdl3.SDL_GetWindowFlags(self.ctx.window) & sdl3.SDL_WINDOW_MINIMIZED)
@@ -308,9 +321,21 @@ class SDL3GPURenderer(Renderer):
         block["lights"].reshape(-1, 8)[:count] = lighting.point_lights[:count]
         block["counts"][0] = count
 
-    def draw_instances(self, mesh: MeshHandle, stream: InstanceStream, count: int) -> None:
+    def set_clip_rect(self, rect: tuple[float, float, float, float] | None) -> None:
+        self._clip_rect[:] = self._clip_off if rect is None else rect
+
+    def draw_instances(
+        self,
+        mesh: MeshHandle,
+        stream: InstanceStream,
+        count: int,
+        *,
+        first: int = 0,
+        clip: bool = True,
+    ) -> None:
+        count = min(count, stream.capacity - first)
         if count > 0:
-            self._draws.append((mesh, stream, min(count, stream.capacity)))
+            self._draws.append((mesh, stream, first, count, clip))
 
     def draw_particles(self, pool: object) -> None:
         raise NotImplementedError("analytic GPU particles arrive in M6")
@@ -345,10 +370,11 @@ class SDL3GPURenderer(Renderer):
         cmd = sdl3.SDL_AcquireGPUCommandBuffer(dev)
         check(cmd, "SDL_AcquireGPUCommandBuffer")
 
-        # 1. Uploads: each drawn stream once (largest count), plus UI text, in one copy pass.
+        # 1. Uploads: each drawn stream once (up to its last drawn row), plus UI text, in one
+        # copy pass.
         upload_counts: dict[int, int] = {}
-        for _, stream, count in self._draws:
-            upload_counts[stream.id] = max(upload_counts.get(stream.id, 0), count)
+        for _, stream, first, count, _ in self._draws:
+            upload_counts[stream.id] = max(upload_counts.get(stream.id, 0), first + count)
         staged = [(self._streams[sid], n) for sid, n in upload_counts.items()]
         if self._text.count:
             staged.append((self._text_buffer, self._text.count))
@@ -395,10 +421,15 @@ class SDL3GPURenderer(Renderer):
                 cmd, 0, self._frame_uniforms_ptr, self._frame_uniforms.nbytes
             )
             sdl3.SDL_PushGPUFragmentUniformData(cmd, 0, self._lighting_ptr, self._lighting.nbytes)
-            for mesh, stream, count in self._draws:
+            clip_state = None
+            for mesh, stream, first, count, clip in self._draws:
+                if clip != clip_state:  # the clip block changes rarely: push it only then
+                    sdl3.SDL_PushGPUFragmentUniformData(cmd, 1, self._clip_ptrs[clip], 16)
+                    clip_state = clip
                 vb, ib, index_count = self._meshes[mesh.id]
                 self._mesh_bindings[0].buffer = vb
                 self._mesh_bindings[1].buffer = self._streams[stream.id].buffer
+                self._mesh_bindings[1].offset = first * INSTANCE_FLOATS * 4
                 self._index_binding.buffer = ib
                 sdl3.SDL_BindGPUVertexBuffers(scene, 0, self._mesh_bindings, 2)
                 sdl3.SDL_BindGPUIndexBuffer(
@@ -483,7 +514,11 @@ class SDL3GPURenderer(Renderer):
 
     @property
     def size(self) -> tuple[int, int]:
-        return self.output_size
+        if self.output_size[0]:
+            return self.output_size
+        w, h = ctypes.c_int(), ctypes.c_int()  # before the first frame: ask the window
+        sdl3.SDL_GetWindowSizeInPixels(self.ctx.window, ctypes.byref(w), ctypes.byref(h))
+        return max(w.value, 1), max(h.value, 1)
 
     def describe(self) -> str:
         name, hz, density = self.ctx.display_info()
@@ -561,7 +596,8 @@ class SDL3GPURenderer(Renderer):
         sdl3.SDL_WaitForGPUIdle(dev)
         self.targets.release()
         for stream in self._streams:
-            stream.release()
+            if stream is not None:
+                stream.release()
         self._text_buffer.release()
         for vb, ib, _ in self._meshes:
             sdl3.SDL_ReleaseGPUBuffer(dev, vb)
