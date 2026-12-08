@@ -136,14 +136,15 @@ class Game:
                 time.sleep(1 / 60)  # minimized: nothing to present, so no vsync to pace us
             t_render = now()
 
-            if last is not None:  # frame time = start to start, so the first frame has none
-                self.stats.record(
-                    (t_start - last) * 1000.0,
-                    (t_events - t_start) * 1000.0,
-                    (t_update - t_events) * 1000.0,
-                    (t_render - t_update - wait) * 1000.0,
-                    wait * 1000.0,
-                )
+            # All columns describe this same frame (frame = its own start-to-end time; the gap to
+            # the next frame's start is just this bookkeeping).
+            self.stats.record(
+                (t_render - t_start) * 1000.0,
+                (t_events - t_start) * 1000.0,
+                (t_update - t_events) * 1000.0,
+                (t_render - t_update - wait) * 1000.0,
+                wait * 1000.0,
+            )
             last = t_start
             frame += 1
             if frames and frame >= frames:
