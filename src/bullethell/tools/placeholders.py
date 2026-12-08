@@ -1,6 +1,6 @@
 """Generate the placeholder voxel models in ``assets/models/`` (replace them with real art).
 
-``uv run python -m bullethell.tools.placeholders`` rewrites player.vox, grunt.vox and orb.vox.
+``uv run python -m bullethell.tools.placeholders`` rewrites every model listed in ``MODELS``.
 Models face +y (nose forward), z up. Emissive palette entries carry MagicaVoxel ``_emit``
 materials, so they open and edit normally in MagicaVoxel.
 """
@@ -14,6 +14,7 @@ from bullethell.tools.vox import write_vox
 
 HULL, HULL_DARK, ACCENT, COCKPIT, ENGINE = 1, 2, 3, 4, 5
 ENEMY, ENEMY_DARK, ENEMY_EYE, ORB, ORB_BAND, ENEMY_ARMOR = 6, 7, 8, 9, 10, 11
+TURRET, TURRET_DARK, TURRET_CORE, SHOT = 12, 13, 14, 15
 
 PALETTE = np.zeros((256, 4), dtype=np.uint8)
 PALETTE[:, 3] = 255
@@ -28,13 +29,24 @@ PALETTE[ENEMY_EYE] = (255, 226, 50, 255)
 PALETTE[ORB] = (255, 255, 255, 255)
 PALETTE[ORB_BAND] = (150, 150, 175, 255)
 PALETTE[ENEMY_ARMOR] = (255, 130, 196, 255)
+PALETTE[TURRET] = (124, 70, 230, 255)
+PALETTE[TURRET_DARK] = (38, 24, 84, 255)
+PALETTE[TURRET_CORE] = (255, 70, 40, 255)
+PALETTE[SHOT] = (255, 255, 255, 255)
 
 
 def _emit(strength: float, flux: int = 0) -> dict[str, str]:
     return {"_type": "_emit", "_emit": str(strength), "_flux": str(flux)}
 
 
-MATERIALS = {COCKPIT: _emit(0.6), ENGINE: _emit(1.0, 1), ENEMY_EYE: _emit(1.0, 1), ORB: _emit(0.8)}
+MATERIALS = {
+    COCKPIT: _emit(0.6),
+    ENGINE: _emit(1.0, 1),
+    ENEMY_EYE: _emit(1.0, 1),
+    ORB: _emit(0.8),
+    TURRET_CORE: _emit(1.0, 1),
+    SHOT: _emit(1.0, 1),
+}
 
 
 def player() -> np.ndarray:
@@ -85,7 +97,56 @@ def orb() -> np.ndarray:
     return g
 
 
-MODELS = {"player": player, "grunt": grunt, "orb": orb}
+def turret() -> np.ndarray:
+    """Gun platform, 15 x 15 x 7: round armoured hull, four barrels, glowing core ring."""
+    x, y, z = np.indices((15, 15, 7))
+    r = np.hypot(x - 7, y - 7)
+    g = np.zeros((15, 15, 7), dtype=np.uint8)
+    g[(r <= 6.6) & (z <= 1)] = TURRET_DARK  # skirt
+    g[(r <= 6.0) & (z >= 1) & (z <= 3)] = TURRET
+    g[(r <= 3.6) & (z >= 4) & (z <= 5)] = TURRET
+    g[(r > 2.4) & (r <= 3.6) & (z == 4)] = TURRET_CORE  # core ring under the dome
+    g[(r <= 1.5) & (z == 6)] = TURRET_CORE  # eye on top
+    g[6:9, 12:15, 2:4] = TURRET_DARK  # main barrel (forward, +y)
+    g[7, 14, 2:4] = TURRET_CORE
+    for sl in (
+        (slice(6, 9), slice(0, 2)),
+        (slice(0, 2), slice(6, 9)),
+        (slice(13, 15), slice(6, 9)),
+    ):
+        g[sl[0], sl[1], 2:4] = TURRET_DARK  # side and rear barrels
+    for angle in (0.785, 2.356, 3.927, 5.498):  # armour notches between the barrels
+        nx, ny = 7 + 5.4 * np.cos(angle), 7 + 5.4 * np.sin(angle)
+        g[(np.hypot(x - nx, y - ny) <= 1.1) & (z == 3)] = TURRET_DARK
+    return g
+
+
+def _bolt(length: int, arms: slice, core: int, rim: int) -> np.ndarray:
+    """3 x ``length`` x 3 bolt along +y: a core column with a plus-shaped rim over ``arms``."""
+    g = np.zeros((3, length, 3), dtype=np.uint8)
+    g[1, :, 1] = core
+    g[0, arms, 1] = g[2, arms, 1] = g[1, arms, 0] = g[1, arms, 2] = rim
+    return g
+
+
+def shot() -> np.ndarray:
+    """Player shot, 3 x 9 x 3: a long glowing bolt."""
+    return _bolt(9, slice(2, 6), SHOT, SHOT)
+
+
+def needle() -> np.ndarray:
+    """Needle bullet, 3 x 7 x 3: bright core, darker rim (tinted per bullet)."""
+    return _bolt(7, slice(1, 6), ORB, ORB_BAND)
+
+
+MODELS = {
+    "player": player,
+    "grunt": grunt,
+    "orb": orb,
+    "turret": turret,
+    "shot": shot,
+    "needle": needle,
+}
 
 
 def main() -> None:
