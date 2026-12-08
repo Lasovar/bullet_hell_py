@@ -109,6 +109,13 @@ class SpikeRenderer:
         )
         self._index_binding = sdl3.SDL_GPUBufferBinding(self.index_buffer, 0)
         self._scene_sampler = sdl3.SDL_GPUTextureSamplerBinding(sampler=self.sampler)
+        # byref wrappers and raw uniform pointers, made once instead of every frame
+        self._scene_target_ref = ctypes.byref(self._scene_target)
+        self._depth_target_ref = ctypes.byref(self._depth_target)
+        self._post_target_ref = ctypes.byref(self._post_target)
+        self._scene_sampler_ref = ctypes.byref(self._scene_sampler)
+        self._frame_uniforms_ptr = self.frame_uniforms.ctypes.data
+        self._crt_uniforms_ptr = self.crt_uniforms.ctypes.data
         self._capture_path: Path | None = None
         self.acquire_wait = 0.0  # seconds blocked in swapchain acquisition (vsync) last frame
 
@@ -208,14 +215,12 @@ class SpikeRenderer:
             self._on_resize(self._width.value, self._height.value)
 
         # Pass 1: cubes into the HDR scene target.
-        scene = sdl3.SDL_BeginGPURenderPass(
-            cmd, ctypes.byref(self._scene_target), 1, ctypes.byref(self._depth_target)
-        )
+        scene = sdl3.SDL_BeginGPURenderPass(cmd, self._scene_target_ref, 1, self._depth_target_ref)
         sdl3.SDL_BindGPUGraphicsPipeline(scene, self.cube_pipeline)
         sdl3.SDL_BindGPUVertexBuffers(scene, 0, self._vertex_bindings, 2)
         sdl3.SDL_BindGPUIndexBuffer(scene, self._index_binding, sdl3.SDL_GPU_INDEXELEMENTSIZE_16BIT)
         sdl3.SDL_PushGPUVertexUniformData(
-            cmd, 0, self.frame_uniforms.ctypes.data, self.frame_uniforms.nbytes
+            cmd, 0, self._frame_uniforms_ptr, self.frame_uniforms.nbytes
         )
         sdl3.SDL_DrawGPUIndexedPrimitives(scene, self.index_count, count, 0, 0, 0)
         sdl3.SDL_EndGPURenderPass(scene)
@@ -232,11 +237,11 @@ class SpikeRenderer:
 
     def _post_pass(self, cmd: ctypes._Pointer, target: ctypes._Pointer) -> None:
         self._post_target.texture = target
-        post = sdl3.SDL_BeginGPURenderPass(cmd, ctypes.byref(self._post_target), 1, None)
+        post = sdl3.SDL_BeginGPURenderPass(cmd, self._post_target_ref, 1, None)
         sdl3.SDL_BindGPUGraphicsPipeline(post, self.crt_pipeline)
-        sdl3.SDL_BindGPUFragmentSamplers(post, 0, ctypes.byref(self._scene_sampler), 1)
+        sdl3.SDL_BindGPUFragmentSamplers(post, 0, self._scene_sampler_ref, 1)
         sdl3.SDL_PushGPUFragmentUniformData(
-            cmd, 0, self.crt_uniforms.ctypes.data, self.crt_uniforms.nbytes
+            cmd, 0, self._crt_uniforms_ptr, self.crt_uniforms.nbytes
         )
         sdl3.SDL_DrawGPUPrimitives(post, 3, 1, 0, 0)
         sdl3.SDL_EndGPURenderPass(post)

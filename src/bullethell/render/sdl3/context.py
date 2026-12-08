@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import platform
+from pathlib import Path
 
 from bullethell.render.sdl3.sdl import sdl3
 
@@ -38,8 +40,11 @@ class GpuContext:
         self.window = sdl3.SDL_CreateWindow(title.encode(), width, height, flags)
         check(self.window, "SDL_CreateWindow")
 
-        if driver is None and platform.system() == "Darwin":
-            driver = "metal"  # the Vulkan SDK/MoltenVK may be installed; Metal is the target
+        if platform.system() == "Darwin":
+            if driver is None:
+                driver = "metal"  # the Vulkan SDK/MoltenVK may be installed; Metal is the target
+            elif driver == "vulkan":
+                _point_sdl_at_vulkan_sdk()
         self.device = sdl3.SDL_CreateGPUDevice(
             SHADER_FORMATS, debug, driver.encode() if driver else None
         )
@@ -90,6 +95,21 @@ class GpuContext:
         sdl3.SDL_DestroyGPUDevice(self.device)
         sdl3.SDL_DestroyWindow(self.window)
         sdl3.SDL_Quit()
+
+
+def _point_sdl_at_vulkan_sdk() -> None:
+    """Dev-only (``--driver vulkan`` on macOS, via MoltenVK): SDL's default loader lookup does not
+    search the Vulkan SDK's install location, so name the loader explicitly."""
+    if os.environ.get("SDL_VULKAN_LIBRARY"):
+        return
+    candidates = [
+        Path(os.environ.get("VULKAN_SDK", "/nonexistent")) / "lib/libvulkan.1.dylib",
+        Path("/usr/local/lib/libvulkan.1.dylib"),
+    ]
+    for path in candidates:
+        if path.is_file():
+            sdl3.SDL_SetHint(sdl3.SDL_HINT_VULKAN_LIBRARY, str(path).encode())
+            return
 
 
 def null_texture() -> ctypes._Pointer:
