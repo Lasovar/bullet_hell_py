@@ -15,15 +15,21 @@ DOWN = -math.pi / 2.0
 class Wave(Pattern):
     """Streams swinging from side to side: a small fan every ``interval`` ticks, its centre
     swaying ``amplitude`` radians either side of straight down (``mirror`` adds the opposite
-    swing, so the streams weave through each other)."""
+    swing, so the streams weave through each other).
+
+    Fairness (M8 playtest): far from the emitter a stream sweeps sideways at about distance x
+    amplitude x 2 pi / period, so keep that under the ship's speed (a long ``period``). Mirrored
+    streams cross, closing the lanes between them, so they must be crossable: ``speed`` x
+    ``interval`` / 60 (the spacing along a stream) well over a needle plus the hitbox, about 3
+    units. Unmirrored, the lanes never close and the streams may be solid."""
 
     count: int = 3
     spread: float = 0.5
-    speed: float = 20.0
-    amplitude: float = 0.9
-    period: int = 90  # ticks per swing
-    volleys: int = 45
-    interval: int = 4
+    speed: float = 15.0
+    amplitude: float = 0.5
+    period: int = 240  # ticks per swing
+    volleys: int = 30
+    interval: int = 12
     mirror: bool = True
     style: BulletStyle = CYAN_NEEDLE
 

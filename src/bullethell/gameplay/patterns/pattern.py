@@ -5,8 +5,23 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
+from bullethell.core.clock import TICK_DT
+
 if TYPE_CHECKING:
     from bullethell.gameplay.emitters import Emitter, Script
+
+
+def straighten(bend: int, speed: float, accel: float = 0.0) -> dict[str, float | int]:
+    """Spawn arguments (a scheduled change) that stop a curving bullet turning ``bend`` ticks
+    after it was fired, keeping its speed and acceleration, so it flies straight off the screen
+    instead of circling on it. ``bend`` 0: it keeps turning."""
+    if bend <= 0:
+        return {}
+    return {
+        "change_at": bend,
+        "new_speed": max(speed + accel * bend * TICK_DT, 0.0),
+        "new_accel": accel,
+    }
 
 
 class Pattern(ABC):

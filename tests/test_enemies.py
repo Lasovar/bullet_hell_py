@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 
 from bullethell.core.input import InputState
+from bullethell.gameplay.emitters import Point
 from bullethell.gameplay.enemies import Enemy, Grunt, Turret
 from bullethell.gameplay.patterns import Ring
+from bullethell.gameplay.turns import Turns
 from bullethell.gameplay.world import World
 from bullethell.render.instance import FLASH, X, Y, new_instances
 
@@ -86,6 +89,49 @@ def test_turret_enters_holds_firing_then_withdraws() -> None:
     for _ in range(400):
         world.step(IDLE)
     assert turret.escaped and len(world.enemies) == 0
+
+
+def test_a_rota_hands_out_turns_in_order_after_a_gap() -> None:
+    a, b, c = Point(0.0, 0.0), Point(1.0, 0.0), Point(2.0, 0.0)
+    turns = Turns(gap=3)
+    assert turns.take(a, 0) and not turns.take(b, 0) and not turns.take(c, 0)
+    turns.done(a, 5)
+    assert not turns.take(b, 7) and not turns.take(a, 7)  # the gap; a queues behind c
+    assert not turns.take(c, 8) and turns.take(b, 8)  # b asked first
+    b.alive = False  # destroyed mid-turn: its turn is over
+    assert turns.take(c, 9) and turns.firing == [c]
+    two = Turns(at_once=2)
+    assert two.take(a, 0) and two.take(c, 0) and not two.take(Point(3.0, 0.0), 0)
+
+
+def test_turrets_sharing_turns_never_fire_together() -> None:
+    world = World(1)
+    world.player.immortal = True
+    turns = Turns(gap=5)
+    ring = Ring(count=4, bursts=2, interval=10)
+    left = world.spawn(Turret(-10.0, 12.0, [ring], enter=1, rest=1, turns=turns))
+    world.spawn(Turret(10.0, 12.0, [ring], enter=1, rest=1, turns=turns))
+    pool = world.bullets
+    volleys: list[tuple[int, float]] = []  # (tick, side) of each volley
+    for _ in range(80):
+        world.step(IDLE)
+        fresh = pool.live[pool.age[pool.live] == 1]  # spawned this tick
+        sides = set(np.sign(pool.x[fresh]).tolist())
+        assert len(sides) <= 1  # one turret at a time
+        if sides:
+            volleys.append((world.tick, sides.pop()))
+    ticks = [t for t, _ in volleys]
+    assert [side for _, side in volleys][:6] == [-1.0, -1.0, 1.0, 1.0, -1.0, -1.0]
+    assert ticks[2] - ticks[1] == 5 and ticks[1] - ticks[0] == 10  # a turn, then the gap
+    while turns.firing != [left]:
+        world.step(IDLE)
+    left.alive = False  # destroyed mid-turn: its turn ends, the other carries on alone
+    world.step(IDLE)
+    assert left not in turns.firing and len(world.enemies) == 1
+    before = pool.spawned
+    for _ in range(20):
+        world.step(IDLE)
+    assert pool.spawned - before >= 4
 
 
 def test_hit_flash_and_interpolated_instance_row() -> None:

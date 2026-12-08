@@ -6,7 +6,7 @@ import numpy as np
 
 from bullethell.core.input import InputState
 from bullethell.gameplay.emitters import Point
-from bullethell.gameplay.patterns import AimedBurst, Converge, Pattern, Ring, Spiral
+from bullethell.gameplay.patterns import AimedBurst, Converge, Pattern, Petals, Ring, Spiral
 from bullethell.gameplay.styles import GOLD_NEEDLE
 from bullethell.gameplay.world import World
 
@@ -68,3 +68,17 @@ def test_patterns_are_deterministic_for_a_seed() -> None:
     a, _ = spawns_per_tick(Spiral(volleys=20), 100, seed=9)
     b, _ = spawns_per_tick(Spiral(volleys=20), 100, seed=9)
     assert np.array_equal(a.bullets.state, b.bullets.state)
+
+
+def test_petals_curve_for_a_while_then_fly_straight_off() -> None:
+    world, _ = spawns_per_tick(Petals(count=6, curve=0.6, bend=10, rings=1), 0)
+    pool = world.bullets
+    start = pool.angle[:6].copy()
+    for _ in range(9):
+        world.step(NO_INPUT)
+    assert np.all(pool.ang_vel[:6] == np.float32(0.6))  # still curving
+    for _ in range(20):
+        world.step(NO_INPUT)
+    assert np.all(pool.ang_vel[:6] == 0.0) and np.all(pool.speed[:6] == np.float32(13.0))
+    turned = pool.angle[:6] - start
+    assert np.allclose(turned, 0.6 * 9 / 60, atol=1e-5)  # nine ticks of turning, then none
