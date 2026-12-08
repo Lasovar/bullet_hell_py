@@ -14,6 +14,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-vsync", action="store_true", help="uncapped present mode")
     parser.add_argument("--driver", choices=["metal", "vulkan"], help="force a GPU driver")
     parser.add_argument("--count", type=int, default=5000, help="number of instanced cubes")
+    parser.add_argument("--capture", metavar="PNG", help="save a frame (the last of --frames)")
     return parser.parse_args(argv)
 
 

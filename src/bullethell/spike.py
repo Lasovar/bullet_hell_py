@@ -6,13 +6,14 @@ import argparse
 import ctypes
 import math
 import time
+from pathlib import Path
 
 import numpy as np
 
 from bullethell.render.camera import Camera
 from bullethell.render.sdl3.context import GpuContext
 from bullethell.render.sdl3.sdl import sdl3
-from bullethell.render.sdl3.spike_renderer import INSTANCE_FLOATS, SpikeRenderer
+from bullethell.render.sdl3.spike_renderer import INSTANCE_FLOATS, CRTSettings, SpikeRenderer
 
 F32 = np.float32
 
@@ -80,7 +81,8 @@ def run_spike(args: argparse.Namespace) -> None:
     )
     print(ctx.describe())
     field = OrbitField(args.count)
-    renderer = SpikeRenderer(ctx, field.instances, Camera())
+    renderer = SpikeRenderer(ctx, field.instances, Camera(), CRTSettings())
+    capture_at = (args.frames - 1 if args.frames else 120) if args.capture else -1
 
     event = sdl3.SDL_Event()
     event_ref = ctypes.byref(event)
@@ -92,8 +94,11 @@ def run_spike(args: argparse.Namespace) -> None:
                 event.type == sdl3.SDL_EVENT_KEY_DOWN and event.key.key == sdl3.SDLK_ESCAPE
             ):
                 running = False
-        field.update(time.perf_counter() - start)
-        renderer.render(field.count)
+        now = time.perf_counter() - start
+        field.update(now)
+        if frame == capture_at:
+            renderer.capture_next_frame(Path(args.capture))
+        renderer.render(field.count, now)
         frame += 1
         if args.frames and frame >= args.frames:
             running = False

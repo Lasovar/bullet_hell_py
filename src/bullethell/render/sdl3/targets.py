@@ -26,13 +26,23 @@ def pick_depth_format(ctx: GpuContext) -> tuple[str, int]:
     raise RuntimeError("no supported depth format")
 
 
+SCENE_FORMAT = sdl3.SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT
+_SCENE_USAGE = sdl3.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | sdl3.SDL_GPU_TEXTUREUSAGE_SAMPLER
+
+
 class RenderTargets:
-    """Depth buffer (and, later, offscreen color) matching the swapchain's pixel size."""
+    """HDR scene color (RGBA16F) + depth, matching the swapchain's pixel size."""
 
     def __init__(self, ctx: GpuContext) -> None:
         self._device = ctx.device
+        if not sdl3.SDL_GPUTextureSupportsFormat(
+            ctx.device, SCENE_FORMAT, sdl3.SDL_GPU_TEXTURETYPE_2D, _SCENE_USAGE
+        ):
+            raise RuntimeError("GPU does not support RGBA16F render targets")
+        self.color_format = SCENE_FORMAT
         self.depth_format_name, self.depth_format = pick_depth_format(ctx)
         self.width = self.height = 0
+        self.color: ctypes._Pointer | None = None
         self.depth: ctypes._Pointer | None = None
 
     def _texture(self, fmt: int, usage: int, width: int, height: int) -> ctypes._Pointer:
@@ -56,12 +66,14 @@ class RenderTargets:
             return False
         self.release()
         self.width, self.height = width, height
+        self.color = self._texture(SCENE_FORMAT, _SCENE_USAGE, width, height)
         self.depth = self._texture(
             self.depth_format, sdl3.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, width, height
         )
         return True
 
     def release(self) -> None:
-        if self.depth:
-            sdl3.SDL_ReleaseGPUTexture(self._device, self.depth)
-        self.depth = None
+        for texture in (self.color, self.depth):
+            if texture:
+                sdl3.SDL_ReleaseGPUTexture(self._device, texture)
+        self.color = self.depth = None
