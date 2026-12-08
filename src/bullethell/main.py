@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from bullethell.gameplay.waves import STAGES
 from bullethell.tools.build_assets import AssetBuildError, build_all
 
 
@@ -19,6 +20,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-vsync", action="store_true", help="uncapped present mode")
     parser.add_argument("--driver", choices=["metal", "vulkan"], help="force a GPU driver")
     parser.add_argument("--frames", type=int, default=0, help="quit after N frames (benchmark)")
+    parser.add_argument(
+        "--stage", choices=sorted(STAGES), default="stage1", help="stage script (stress: benchmark)"
+    )
+    parser.add_argument("--sandbox", action="store_true", help="the M2 model sandbox instead")
     parser.add_argument("--count", type=int, default=5000, help="sandbox orb count")
     parser.add_argument("--capture", metavar="PNG", help="save a frame (the last of --frames)")
     return parser.parse_args(argv)
@@ -35,6 +40,7 @@ def main(argv: list[str] | None = None) -> None:
 
     # Imports SDL; keep the build step above SDL-free.
     from bullethell.game import Game, Settings
+    from bullethell.scenes.game import GameScene
     from bullethell.scenes.sandbox import SandboxScene
 
     game = Game(
@@ -50,7 +56,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.frames:
         game.stats.print_every_second = True
     try:
-        game.start(SandboxScene)
+        game.start(SandboxScene if args.sandbox else lambda s: GameScene(s, args.stage))
         game.run(frames=args.frames, capture=Path(args.capture) if args.capture else None)
     finally:
         game.close()
