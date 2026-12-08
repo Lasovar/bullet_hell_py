@@ -40,7 +40,7 @@ class CRTEffect(PostEffect):
         self,
         *,
         lines: int = 240,
-        curvature: float = 0.07,
+        curvature: float = 0.1,
         corner_radius: float = 0.035,
         vignette: float = 0.22,
         hum: float = 0.03,

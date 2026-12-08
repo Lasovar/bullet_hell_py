@@ -1,5 +1,5 @@
 """Draws a ``World``: its pools' instance streams, the enemies grouped by mesh, the player, the
-focus-mode hitbox and the playfield frame. Rendering only: it never changes the world."""
+hitbox core and the playfield frame. Rendering only: it never changes the world."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from bullethell.gameplay.world import World
 from bullethell.render.camera import Camera
 from bullethell.render.instance import (
     EMISSION,
-    FLASH,
+    PITCH,
     ROLL,
     SCALE,
     YAW,
@@ -29,6 +29,25 @@ from bullethell.render.renderer import BackgroundParams, InstanceStream, Lightin
 
 ENEMY_ROWS = 64  # per enemy mesh
 RAIL_VOXEL = 0.3
+#: HUD strip above the field (UI pixels of the 240-line screen, see ``render.text``).
+HUD_STRIP = 16
+#: Player rows: ship, hitbox core, two engine flames.
+SHIP, CORE, FLAMES = 0, 1, 2
+CORE_COLOR = (1.0, 0.08, 0.22)  # hot red: stands out on the pale hull and from every bullet
+#: Engine exhausts in ship space (world units): back face of the two engine pods.
+ENGINES = np.array([[-0.6, -2.55, -0.15], [0.6, -2.55, -0.15]])
+FLAME_VOXELS = 9  # length of the flame mesh ("shot"), voxels
+
+
+def rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:
+    """The lit shader's model rotation, ``Rz(yaw) @ Rx(pitch) @ Ry(roll)`` (cold path)."""
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cr, sr = math.cos(roll), math.sin(roll)
+    rz = np.array([[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]])
+    rx = np.array([[1.0, 0.0, 0.0], [0.0, cp, -sp], [0.0, sp, cp]])
+    ry = np.array([[cr, 0.0, sr], [0.0, 1.0, 0.0], [-sr, 0.0, cr]])
+    return rz @ rx @ ry
 
 
 def frame_rails(half_width: float, half_height: float, size: float = RAIL_VOXEL) -> np.ndarray:
@@ -60,14 +79,15 @@ class WorldView:
         self.shot_stream = self._stream(world.shots.instances)
         self.enemy_rows: dict[str, tuple[np.ndarray, InstanceStream]] = {}
         self._enemy_counts: dict[str, int] = {}
-        # Row 0: the ship; row 1: the hitbox dot shown in focus mode (level with enemy bullets,
-        # so what you see overlapping is exactly what collides).
-        self.player_rows = new_instances(2)
-        self.player_rows[0, SCALE] = world.player.SCALE
-        self.player_rows[1, SCALE] = 0.13
-        self.player_rows[1, Z] = BULLET_Z
-        self.player_rows[1, R : B + 1] = (1.0, 0.12, 0.2)
-        self.player_rows[1, EMISSION] = 4.0
+        # The hitbox is shown as it is: a glowing core exactly the hitbox's size, level with
+        # the enemy bullets, so what you see overlapping is what collides. Focus mode makes it
+        # glow brighter.
+        rows = self.player_rows = new_instances(FLAMES + 2)
+        rows[SHIP, SCALE] = world.player.SCALE
+        rows[CORE, SCALE] = world.player.HITBOX / 2.5  # the orb model: radius 2.5 voxels
+        rows[CORE, Z] = BULLET_Z
+        rows[CORE, R : B + 1] = CORE_COLOR
+        rows[FLAMES:, R : B + 1] = (1.0, 0.42, 0.08)
         self.player_stream = self._stream(self.player_rows)
         self.rails = frame_rails(field.half_width, field.half_height)
         self.rail_stream = self._stream(self.rails)
@@ -91,7 +111,10 @@ class WorldView:
     def fit_camera(self, aspect: float) -> None:
         if aspect != self._aspect:
             field = self.world.field
-            self.camera.fit(field.half_width, field.half_height, aspect, margin=0.04)
+            top = HUD_STRIP / 120.0 + 0.03  # NDC: 120 UI pixels per half-screen
+            self.camera.fit(
+                field.half_width, field.half_height, aspect, top=top, bottom=0.05, side=0.05
+            )
             self._aspect = aspect
 
     def render(self, renderer: Renderer, alpha: float) -> None:
@@ -99,10 +122,12 @@ class WorldView:
         width, height = renderer.size
         self.fit_camera(width / max(height, 1))
         renderer.set_camera(self.camera)
-        x, y, roll = world.player.pose(alpha)
+        pose = world.player.pose(alpha)
+        x, y, thrust = pose[0], pose[1], pose[5]
+        flicker = math.sin((world.tick + alpha) / 60.0 * 23.0)
         light = self.lighting.point_lights[0]  # set_lighting copies: update lights first
         light[:3] = x, y - 3.0, 1.5
-        light[7] = 2.5 + 0.8 * math.sin((world.tick + alpha) / 60.0 * 23.0)  # engine flicker
+        light[7] = (1.2 + 2.6 * thrust) * (1.0 + 0.25 * flicker)
         self.lighting.point_count = 1 if world.player.alive else 0
         renderer.set_lighting(self.lighting)
         renderer.draw_background(self.background)
@@ -112,7 +137,7 @@ class WorldView:
         )
 
         self._draw_enemies(renderer, alpha)
-        self._draw_player(renderer, x, y, roll, alpha)
+        self._draw_player(renderer, pose, flicker, alpha)
         self._draw_pool(renderer, world.shots, self.shot_stream, alpha)
         self._draw_pool(renderer, world.bullets, self.bullet_stream, alpha)
 
@@ -144,15 +169,35 @@ class WorldView:
             renderer.draw_instances(self.meshes.get(name), self.enemy_rows[name][1], n)
 
     def _draw_player(
-        self, renderer: Renderer, x: float, y: float, roll: float, alpha: float
+        self, renderer: Renderer, pose: tuple[float, ...], flicker: float, alpha: float
     ) -> None:
         player, rows = self.world.player, self.player_rows
-        t = (self.world.tick + alpha) / 60.0
         if not player.visible(self.world.tick):
             return
-        rows[0, X], rows[0, Y], rows[0, ROLL] = x, y, roll
-        rows[0, FLASH] = 0.0
-        renderer.draw_instances(self.meshes.get("player"), self.player_stream, 1)
-        if player.focused:
-            rows[1, X], rows[1, Y], rows[1, YAW] = x, y, t * 4.0
-            renderer.draw_instances(self.meshes.get("orb"), self.player_stream, 1, first=1)
+        x, y, roll, pitch, lean, thrust = pose
+        t = (self.world.tick + alpha) / 60.0
+        rows[SHIP, X], rows[SHIP, Y] = x, y
+        rows[SHIP, YAW], rows[SHIP, PITCH], rows[SHIP, ROLL] = lean, pitch, roll
+
+        # Engine flames: longer and hotter flying forward, short when braking.
+        flame = (0.07 + 0.11 * thrust) * (1.0 + 0.08 * flicker)
+        local = ENGINES.copy()
+        local[:, 1] -= FLAME_VOXELS / 2.0 * flame
+        world_pos = local @ rotation(lean, pitch, roll).T
+        flames = rows[FLAMES:]
+        flames[:, X] = world_pos[:, 0] + x
+        flames[:, Y] = world_pos[:, 1] + y
+        flames[:, Z] = world_pos[:, 2]
+        flames[:, SCALE] = flame
+        flames[:, YAW] = lean + math.pi  # the same rotation, turned to point backwards
+        flames[:, PITCH], flames[:, ROLL] = -pitch, -roll
+        flames[:, EMISSION] = 1.0 + 2.5 * thrust
+
+        focused = player.focused
+        rows[CORE, X], rows[CORE, Y], rows[CORE, YAW] = x, y, t * 2.0
+        rows[CORE, EMISSION] = (2.6 if focused else 1.3) + 0.3 * math.sin(t * 9.0)
+
+        meshes, stream = self.meshes, self.player_stream
+        renderer.draw_instances(meshes.get("player"), stream, 1)
+        renderer.draw_instances(meshes.get("shot"), stream, 2, first=FLAMES)
+        renderer.draw_instances(meshes.get("orb"), stream, 1, first=CORE)

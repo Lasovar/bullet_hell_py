@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from bullethell.core.input import Action, InputState
 from bullethell.gameplay.waves import STAGES
 from bullethell.gameplay.world import World
 from bullethell.render.post.crt import CRTEffect
 from bullethell.render.renderer import Renderer
-from bullethell.render.text import GLYPH_PX, pixel_scale
+from bullethell.render.text import GLYPH_PX, ui_pixel
 from bullethell.scenes.game_over import GameOverScene
 from bullethell.scenes.pause import PauseScene
 from bullethell.scenes.scene import Scene
@@ -30,8 +28,6 @@ class GameScene(Scene):
         self.stage = stage
         self.best = 0  # best score this session (persistent high scores come in M7)
         self._game_over_shown = False
-        self._layout_key: tuple | None = None
-        self._layout = (0.0, 0.0, 0.0, 0.0, 0.0)  # left x, right x, top y, text size, unit
         self._new_world()
 
     def _new_world(self) -> None:
@@ -43,7 +39,6 @@ class GameScene(Scene):
         self.view.close()
         self._new_world()
         self._game_over_shown = False
-        self._layout_key = None
 
     def exit(self) -> None:
         self.view.close()
@@ -71,56 +66,38 @@ class GameScene(Scene):
         self._draw_hud(renderer)
 
     def _draw_hud(self, renderer: Renderer) -> None:
-        """Score on the left of the field, lives and stage on the right (screen pixels)."""
+        """One line above the field: score and grazes on the left, stage and lives on the right.
+        Sized in UI pixels (one glyph = 8 scanlines of the CRT)."""
         world = self.world
         width, height = renderer.size
-        if self._layout_key != (width, height):  # cold: only when the window size changes
-            self._layout_key = (width, height)
-            self._layout = self._hud_layout(width, height)
-        left, right, top, size, unit = self._layout
-        gap = size * 1.6
-
-        x = max(left - unit - 9 * size, unit)
-        y = top
-        for label, value in (
-            ("SCORE", f"{world.score:09d}"),
-            ("BEST", f"{self.best:09d}"),
-            ("GRAZE", f"{world.grazes}"),
-        ):
-            renderer.draw_text(label, x, y, size=size * 0.75, color=LABEL)
-            renderer.draw_text(value, x, y + gap * 0.6, size=size, color=VALUE)
-            y += gap * 2.0
-
-        x = right + unit
-        y = top
-        for label, value in (
-            ("LIVES", f"{world.player.lives}"),
-            ("STAGE", f"1-{world.loop + 1}"),
-        ):
-            renderer.draw_text(label, x, y, size=size * 0.75, color=LABEL)
-            renderer.draw_text(value, x, y + gap * 0.6, size=size, color=VALUE)
-            y += gap * 2.0
+        u = ui_pixel(height)
+        glyph = GLYPH_PX * u
+        y = 4.0 * u
+        left = [("SCORE ", LABEL), (f"{world.score:09d}", VALUE), ("  GRAZE ", LABEL),
+                (f"{world.grazes}", VALUE)]  # fmt: skip
+        right = [("STAGE ", LABEL), (f"1-{world.loop + 1}", VALUE), ("  LIVES ", LABEL),
+                 (f"{world.player.lives}", VALUE)]  # fmt: skip
+        self._draw_runs(renderer, left, 12.0 * u, y, glyph)
+        right_width = sum(len(text) for text, _ in right) * glyph
+        self._draw_runs(renderer, right, width - 12.0 * u - right_width, y, glyph)
 
         if world.banner is not None:
-            text = world.banner[0]
-            big = min(unit * 3.0, (right - left) / max(len(text), 1))
+            text, big = world.banner[0], glyph * 3.0
             renderer.draw_text(
                 text, (width - len(text) * big) / 2.0, height * 0.4, size=big, color=VALUE
             )
 
-    def _hud_layout(self, width: int, height: int) -> tuple[float, float, float, float, float]:
-        """Screen x of the field's left and right edges (at the bottom, where it is widest), y
-        of its top edge, the HUD text size and the UI pixel unit."""
-        self.view.fit_camera(width / max(height, 1))
-        hw, hh = self.world.field.half_width, self.world.field.half_height
-        corners = np.array([[-hw, -hh, 0.0], [hw, -hh, 0.0], [-hw, hh, 0.0]])
-        ndc = self.view.camera.project(corners, width / max(height, 1))
-        left = (ndc[0, 0] + 1.0) * 0.5 * width
-        right = (ndc[1, 0] + 1.0) * 0.5 * width
-        top = (1.0 - ndc[2, 1]) * 0.5 * height
-        unit = GLYPH_PX * pixel_scale(height)
-        size = max(min(unit * 1.5, (left - unit * 2.0) / 9.0), GLYPH_PX)
-        return left, right, top, size, unit
+    @staticmethod
+    def _draw_runs(
+        renderer: Renderer,
+        runs: list[tuple[str, tuple[float, float, float, float]]],
+        x: float,
+        y: float,
+        glyph: float,
+    ) -> None:
+        for text, color in runs:
+            renderer.draw_text(text, x, y, size=glyph, color=color)
+            x += len(text) * glyph
 
     def debug_counts(self) -> dict[str, int]:
         w = self.world
