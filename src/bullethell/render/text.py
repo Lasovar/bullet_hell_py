@@ -14,10 +14,29 @@ ATLAS_COLUMNS, ATLAS_ROWS = 16, 8  # 128 glyphs → 128 x 64 px atlas
 TEXT_FLOATS = 8
 FONT_PATH = paths.ASSETS / "fonts" / "font8x8_basic.bin"
 
+#: Extra glyphs drawn into the font's empty slots (control codes and DEL): UI icons and the
+#: pieces of bars and panels. Use them in strings like any character.
+BLOCK = "\x7f"  # a solid cell: panels and full bar segments
+ARROW = "\x01"  # menu cursor
+SHIP = "\x02"  # a ship left (lives)
+POWER = "\x03"  # power
+#: Bar ends filled from the left by 1..7 of a cell's 8 columns (``BLOCK`` is all 8).
+BAR_PARTS = tuple(chr(0x10 + i) for i in range(7))
+EXTRA_GLYPHS: dict[int, tuple[int, ...]] = {  # 8 rows each, bit 0 = left column
+    0x7F: (0xFF,) * 8,
+    0x01: (0x02, 0x06, 0x0E, 0x1E, 0x0E, 0x06, 0x02, 0x00),
+    0x02: (0x18, 0x18, 0x3C, 0x7E, 0xFF, 0xDB, 0x99, 0x18),
+    0x03: (0x18, 0x3C, 0x7E, 0xFF, 0xFF, 0x7E, 0x3C, 0x18),
+    **{0x10 + i: ((1 << (i + 1)) - 1,) * 8 for i in range(7)},
+}
+
 
 def load_font_atlas(path: Path = FONT_PATH) -> np.ndarray:
-    """``(64, 128)`` uint8 coverage atlas (0 or 255) from 128 glyphs of 8 bytes (bit 0 = left)."""
-    glyphs = np.fromfile(path, dtype=np.uint8).reshape(128, GLYPH_PX)
+    """``(64, 128)`` uint8 coverage atlas (0 or 255) from 128 glyphs of 8 bytes (bit 0 = left),
+    with ``EXTRA_GLYPHS`` in the empty slots."""
+    glyphs = np.fromfile(path, dtype=np.uint8).reshape(128, GLYPH_PX).copy()
+    for code, rows in EXTRA_GLYPHS.items():
+        glyphs[code] = rows
     bits = np.unpackbits(glyphs, axis=1, bitorder="little").reshape(128, GLYPH_PX, GLYPH_PX)
     atlas = bits.reshape(ATLAS_ROWS, ATLAS_COLUMNS, GLYPH_PX, GLYPH_PX).transpose(0, 2, 1, 3)
     return np.ascontiguousarray(
@@ -79,7 +98,7 @@ class TextBatch:
         line = np.cumsum(newline) - newline
         line_start = np.maximum.accumulate(np.where(newline, index + 1, 0)) if codes.size else index
         column = index - line_start
-        visible = (codes > 32) & (codes < 128)
+        visible = (codes != 32) & (codes != 10) & (codes != 0)  # extra glyphs in 1..31 too
         rows = np.empty((int(visible.sum()), TEXT_FLOATS), dtype=np.float32)
         rows[:, 0] = x + column[visible] * size
         rows[:, 1] = y + line[visible] * size * line_spacing

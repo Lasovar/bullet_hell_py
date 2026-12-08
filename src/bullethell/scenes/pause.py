@@ -1,41 +1,44 @@
-"""Pause overlay: freezes the scenes below it (they still draw) until resumed."""
+"""Pause overlay: freezes the scenes below it (they still draw, dimmed) until resumed."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from bullethell.core.input import Action, InputState
-from bullethell.render.renderer import Renderer
-from bullethell.render.text import GLYPH_PX, ui_pixel
-from bullethell.scenes.scene import Scene
+from bullethell.scenes.menus import MenuScene, OptionsScene, to_title
+from bullethell.ui.widget import DIM, TITLE, Button, Label, Menu
+
+if TYPE_CHECKING:
+    from bullethell.game import Services
 
 
-class PauseScene(Scene):
+class PauseScene(MenuScene):
     blocks_update = True
     draws_below = True
+    dim = 0.85  # strong: the bullets below glow far above white (HDR)
 
-    TITLE = "PAUSED"
-    HINT = "Esc resume    Q quit"
+    def __init__(self, services: Services) -> None:
+        super().__init__(services)
+        self.menu = Menu(
+            [
+                Button("RESUME", services.scenes.pop),
+                Button("OPTIONS", lambda: services.scenes.push(OptionsScene(services))),
+                Button("QUIT TO TITLE", self._to_title),
+            ],
+            y=104,
+        )
+        self.widgets = [
+            Label("PAUSED", y=62, scale=4, color=TITLE),
+            self.menu,
+            Label("ESC RESUME    Q QUIT GAME", y=214, color=DIM),
+        ]
+
+    def _to_title(self) -> None:
+        self.services.scenes.pop()  # this overlay; then the game under it
+        to_title(self.services)
 
     def update(self, input: InputState) -> None:  # noqa: A002
-        if input.pressed(Action.PAUSE) or input.pressed(Action.CONFIRM):
-            self.services.scenes.pop()
-        elif input.pressed(Action.QUIT) or input.pressed(Action.BACK):
+        if self.is_top and input.pressed(Action.QUIT):
             self.services.quit_requested = True
-
-    def render(self, renderer: Renderer, alpha: float) -> None:
-        width, height = renderer.size
-        unit = GLYPH_PX * ui_pixel(height)  # one glyph = 8 scanlines
-        big, small = unit * 4, unit
-        renderer.draw_text(
-            self.TITLE,
-            (width - len(self.TITLE) * big) / 2,
-            height * 0.42 - big / 2,
-            size=big,
-            color=(1.0, 0.95, 0.3, 1.0),
-        )
-        renderer.draw_text(
-            self.HINT,
-            (width - len(self.HINT) * small) / 2,
-            height * 0.42 + big,
-            size=small,
-            color=(0.85, 0.9, 1.0, 1.0),
-        )
+            return
+        super().update(input)  # Esc (or X) resumes: MenuScene.on_back pops this overlay

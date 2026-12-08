@@ -74,6 +74,7 @@ class GameScene(Scene):
         """Visual reactions to this tick's events: particles, shake, impact pulse, CRT glitch."""
         self.view.step()
         shake, events = self.view.shake, world.events
+        shake.enabled = "shake" not in self.services.settings.effects_off  # options apply live
         shake.tick(TICK_DT)
         shake.hold(WARP_RUMBLE * world.warp.amount(world.tick))
         now = world.tick / 60.0  # the shake's clock (seconds of world time)

@@ -78,7 +78,9 @@ class ScreenShake:
         self.trauma = max(0.0, self.trauma - self.decay * dt)
 
     def offset(self, t: float) -> tuple[float, float]:
-        """Camera offset (world units) at time ``t`` (seconds)."""
+        """Camera offset (world units) at time ``t`` (seconds); none while switched off."""
+        if not self.enabled:
+            return 0.0, 0.0
         dx = dy = 0.0
         level = max(self.trauma, self.floor)
         if level > 0.0:

@@ -26,6 +26,12 @@ class Scene(ABC):
     def __init__(self, services: Services) -> None:
         self.services = services
 
+    @property
+    def is_top(self) -> bool:
+        """On top of the stack: the scene the player is looking at (menus take input only then;
+        a scene under a non-blocking overlay still updates, for its animation)."""
+        return self.services.scenes.top is self
+
     def enter(self) -> None:  # noqa: B027 - optional hook
         """Called when the scene becomes part of the stack."""
 

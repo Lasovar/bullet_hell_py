@@ -25,8 +25,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--stage",
         choices=sorted(STAGES),
-        default="stage1",
-        help="stage script (stress: benchmark, warp: warp test)",
+        help="start this stage, skipping the title (stress: benchmark, warp: warp test)",
     )
     parser.add_argument(
         "--no",
@@ -68,7 +67,9 @@ def main(argv: list[str] | None = None) -> None:
 
     # Imports SDL; keep the build step above SDL-free.
     from bullethell.game import Game, Settings
+    from bullethell.paths import user_data_dir
     from bullethell.scenes.game import GameScene
+    from bullethell.scenes.menus import TitleScene
     from bullethell.scenes.sandbox import SandboxScene
 
     game = Game(
@@ -81,12 +82,20 @@ def main(argv: list[str] | None = None) -> None:
             driver=args.driver,
             window=window_size(args.size),
             effects_off=effects_off(args.no),
+            # Benchmarks run the same every time: no saved options, nothing written.
+            data_dir=None if args.frames else user_data_dir(),
         )
     )
     if args.frames:
         game.stats.print_every_second = True
     try:
-        game.start(SandboxScene if args.sandbox else lambda s: GameScene(s, args.stage))
+        if args.sandbox:
+            first = SandboxScene
+        elif args.stage or args.frames:
+            first = lambda s: GameScene(s, args.stage or "stage1")  # noqa: E731
+        else:
+            first = TitleScene
+        game.start(first)
         game.run(frames=args.frames, capture=Path(args.capture) if args.capture else None)
     finally:
         game.close()
