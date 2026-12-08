@@ -5,6 +5,7 @@ from bullethell.gameplay import power as P
 from bullethell.gameplay.enemies import Boss
 from bullethell.render.text import POWER, SHIP
 from bullethell.scenes.game import GameScene
+from bullethell.ui.hud import ships
 from test_boss import small_boss
 from test_game_scene import FakeRenderer, make_services
 
@@ -48,3 +49,8 @@ def test_a_boss_gets_a_health_bar_and_the_banner_warns() -> None:
         world.step(IDLE)
     text = hud_text(renderer, services)
     assert f"TEST {POWER}" in text and "ONE" in text  # one phase still to come
+
+
+def test_many_ships_show_as_a_count() -> None:
+    assert ships(3) == SHIP * 3 and ships(0) == ""
+    assert ships(99) == f"{SHIP}x99" and len(ships(12)) <= 5

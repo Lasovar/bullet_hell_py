@@ -32,6 +32,14 @@ if TYPE_CHECKING:
 MARGIN = 12.0  # UI px from the screen's sides
 ROW1, ROW2 = 3.0, 14.0  # UI px from the top
 SHIP_COLOR = (0.85, 0.9, 1.0, 1.0)
+MAX_SHIP_ICONS = 5  # more ships than this show as a count (room before GRAZE)
+
+
+def ships(n: int) -> str:
+    """Ships left as icons, or one icon and a count when there are many (playtest runs)."""
+    return SHIP * n if n <= MAX_SHIP_ICONS else f"{SHIP}x{min(n, 99)}"
+
+
 POWER_COLOR = (1.0, 0.7, 0.2, 1.0)
 POWER_CELLS = 10
 BOSS_Y = 31.0  # the boss's name row, just inside the field; its bar below
@@ -76,7 +84,7 @@ class Hud:
             Label(lambda: f"{max(scores.best, w.score):09d}", 1.0, ROW1, dx=right, align=1.0,
                   color=VALUE),
             Label("HI", 1.0, ROW1, dx=right - 10 * GLYPH_PX, align=1.0, color=LABEL),
-            Label(lambda: SHIP * w.player.lives, 0.0, ROW2, dx=MARGIN, align=0.0,
+            Label(lambda: ships(w.player.lives), 0.0, ROW2, dx=MARGIN, align=0.0,
                   color=SHIP_COLOR),
             Label("GRAZE", 0.0, ROW2, dx=MARGIN + 6 * GLYPH_PX, align=0.0, color=LABEL),
             Label(lambda: f"{w.grazes}", 0.0, ROW2, dx=MARGIN + 12 * GLYPH_PX, align=0.0,

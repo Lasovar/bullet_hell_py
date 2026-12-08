@@ -84,6 +84,7 @@ src/bullethell/
     power.py           # shot levels, volleys, homing shot style
     bosses.py          # the bosses' phases, boss_fight script
     emitters.py        # Emitter, scheduler, wait()
+    turns.py           # Turns: a group of enemies takes turns to fire
     patterns/          # Pattern ABC + concrete patterns
     enemies/           # Enemy ABC + Grunt, Turret, Boss (+ Phase)
     player.py
@@ -98,6 +99,7 @@ src/bullethell/
     build_assets.py
     vox.py             # .vox parser
     mesher.py          # face culling, greedy meshing, baked AO
+    playtest.py        # headless dodging bot: balancing report
 assets/
   shaders/             # .hlsl (+ shared includes)
   models/              # .vox
@@ -188,13 +190,14 @@ Screen shake: camera offset with decaying noise, not a post pass. Effects with n
 ### Player power (M7, user request)
 Touhou 6 / Chicken Invaders style progression:
 - The main shot starts small. Destroyed enemies drop power items that drift down; flying into one collects it and raises the shot's power level (more streams, wider, more damage). Losing a ship drops some power.
-- Part of the weapon homes (Touhou's blue shots): homing shots steer, rate-limited, towards the nearest enemy and hit for less, so a cornered player still deals damage, while the most damage still comes from sitting right under an enemy with the straight shots.
+- Part of the weapon homes (Touhou's blue shots): homing shots steer, rate-limited, and hit for less, so a cornered player still deals damage, while the most damage still comes from sitting right under an enemy with the straight shots. (M8, user playtest: they go for enemies the straight shots cannot reach first, not the nearest; see below.)
 - Hot path: items are another NumPy pool (`ItemPool(Pool)`); homing is vectorized over the shot pool (nearest enemy from a shots x enemies distance matrix: hundreds x dozens), never a loop per shot.
 - As built (M7): `gameplay/power.py` holds the levels and volleys.
   - Power runs 0–80, with shot levels at 8, 24, 48 and 80.
   - Level 0 is two thin streams. Level 1 adds two homing shots, level 2 makes it four streams, level 3 four homing shots, level 4 six streams.
   - Focus narrows the straight streams; homing shots ignore it.
-  - Homing shots (`BulletPool.KIND_HOMING`) fly at 85 u/s, turn at most 7 rad/s, and hit for 0.4 against 1.0 for the straight shots.
+  - Homing shots (`BulletPool.KIND_HOMING`) fly at 85 u/s, turn at most 9 rad/s, and hit for 0.8 against 1.0 for the straight shots (M7: 7 rad/s and 0.4).
+  - Targets (M8): first the nearest enemy outside the straight shots' column (`HOMING_LANE`, 6 units either side of the ship) on the shot's own side, then the nearest outside it on the other side, then the one in front. Homing shots launch up and outwards (1.0 rad off vertical; 0.8 and 1.4 at four shots), towards where they are wanted.
   - Drops: a grunt drops one power item, plus a score item 35% of the time. A turret drops 2 power, 1 big power (+8) and 4 score items. A boss drops 4, 3 and 16.
   - Items pop up and settle for 20 ticks, then fall. They fly to the ship within 6 units, or all of them while the ship is above 35% of the field's half height (or warping).
   - Score items are worth 100–500, by the ship's height. At full power, power items give 50 points per power point.
@@ -316,3 +319,20 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
   - Headless reference load: `World.step` 0.44 ms (homing included), instance rows 0.22 ms. Particles are unchanged.
   - Stress stage at 3456 x 2112, uncapped: render CPU 0.34 ms (0.33 at M6), CPU busy 0.40 ms, frame on the ~4 ms compositor floor.
   - Metal and Vulkan (MoltenVK) captures of level 3 match.
+- 2026-12-09 (M8, user playtest: "too hard"): A headless playtest bot measures fairness (`tools/playtest.py`, `uv run python -m bullethell.tools.playtest`). Each tick it tries 17 inputs (8 directions at full and focus speed, or still), predicts its hitbox and the nearby bullets over 30 ticks, and keeps the input with the most room, preferring to sit under its target.
+  - Skill levels: `expert` sees and predicts everything exactly. `player` notices a bullet after 12 ticks, decides every 5, reads bullets as straight lines and keeps 0.4 units extra room. `novice` uses 18 ticks, every 8, and 0.8 units.
+  - It reports hits per stretch of a level (what was on the field), hits with no safe input at the last decision ("trapped"), peak bullets, the share of time spent under its target, and boss phase durations. The player has 99 ships, so a run goes to the end.
+  - Before this pass (player bot, 3 seeds a level): no level was cleared within 8 minutes. Every hit was a trapped hit in a swaying-needle phase: WARDEN NEEDLE WEAVE (30 hits), FURNACE BELLOWS (61), LEVIATHAN TIDE (32). Curving bullets piled up: 1,400 on screen in PETAL STORM, 7,800 in SOLAR FLARE. The bot was under the boss 1–15% of the time.
+  - After: every level is cleared by the player and novice bots with at most one hit per run, peaks are 150–530, and the bot is under the Warden 35–42% of phases 1 and 3.
+- 2026-12-09 (M8, user playtest): Fairness rules, now in the code.
+  - Groups take turns: turrets sharing a `Turns` fire one pattern at a time each, in the order they asked, with a gap between turns (`Turns(at_once, gap)`; level 3's petal line fires two at once). One enemy's attack is readable; two at once easily left no way out.
+  - Curving bullets straighten: `Petals` (default 45 ticks) and `Spiral` take a `bend`, after which a scheduled change stops the turn. Bullets turning for good circled on screen for many seconds.
+  - Swaying streams (`Wave`): far from the emitter a stream sweeps sideways at about distance x amplitude x 2π / period. At M7 that was up to about 100 units/s, more than twice the ship's top speed, through needles 1.7 units apart, so the lanes between mirrored streams closed on the player. Now the period is 200–260 ticks and the amplitude 0.45–0.55, so the sweep is under 30 units/s. Mirrored streams are crossable (12–13 ticks between needles: about 3 units apart). The Warden uses one unmirrored fan, whose lanes never close.
+  - No counter-rotating spirals in level 1. Later bosses keep them, slower and straightened.
+- 2026-12-09 (M8, user playtest): Numbers.
+  - Level 1 is the gentlest (most players are still finding the controls): bullets at 10–15 units/s (were 14–22), grunts fire one aimed fan of three (were two rows), the turret pair alternates a single spiral and slow rings. Grunts fire per level from `GRUNT_SHOTS`.
+  - Later levels are about 10% slower than at M7.
+  - Turret hit points 80 (were 120). Grunts keep 4.
+  - Bosses have more hit points, since the patterns now let a player sit under them and homing hits twice as hard: WARDEN 1100/1300/1500 (were 700/800/900), FURNACE 1400/1400/1700/2000, LEVIATHAN 1300/1700/1900/2400. With the player bot at power 40, Warden phases take 24–39 s and the fight about 95 s.
+  - The HUD shows more than 5 ships as an icon and a count (playtest runs).
+  - `World.step` at the reference load is 0.48 ms (0.44 at M7): the homing ranking adds a few operations on the shots x enemies matrix, with no new allocation.
