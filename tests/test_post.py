@@ -4,8 +4,9 @@ import numpy as np
 import pytest
 
 from bullethell.render.post.crt import MICRO_SLOTS, CRTEffect
-from bullethell.render.post.effect import SOURCE, PostChain, uniform_block
+from bullethell.render.post.effect import SOURCE, PostChain
 from bullethell.render.post.tonemap import TonemapEffect
+from bullethell.render.uniforms import uniform_block
 
 SCENE = OUTPUT = (1280, 720)
 

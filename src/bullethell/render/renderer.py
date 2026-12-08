@@ -8,7 +8,7 @@ rows of every stream that is drawn, once, and issues one instanced draw per mesh
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -18,14 +18,13 @@ if TYPE_CHECKING:
     from bullethell.render.camera import Camera
     from bullethell.render.post.effect import PostChain
 
-#: Standard instance row for lit instanced meshes: [x, y, z, scale, r, g, b, spin].
-INSTANCE_FLOATS = 8
+MAX_POINT_LIGHTS = 4
+POINT_LIGHT_FLOATS = 8  # [x, y, z, radius, r, g, b, intensity]
 
 
 @dataclass(slots=True, frozen=True)
 class MeshHandle:
     id: int
-    index_count: int
 
 
 @dataclass(slots=True, frozen=True)
@@ -39,6 +38,23 @@ class BackgroundParams:
     """M1: a clear colour (linear HDR). M4 adds the procedural starfield/nebula parameters."""
 
     clear_color: tuple[float, float, float] = (0.002, 0.0025, 0.006)
+
+
+@dataclass(slots=True)
+class Lighting:
+    """Scene lighting for lit meshes: sun + sky/ground ambient + rim + a few point lights."""
+
+    sun_direction: tuple[float, float, float] = (0.35, -0.55, 0.75)  # towards the sun
+    sun_color: tuple[float, float, float] = (1.0, 0.94, 0.86)
+    sky: tuple[float, float, float] = (0.16, 0.18, 0.32)  # ambient from above
+    ground: tuple[float, float, float] = (0.05, 0.02, 0.07)  # ambient from below
+    rim_color: tuple[float, float, float] = (0.35, 0.45, 1.0)  # silhouettes against space
+    rim_strength: float = 0.5
+    #: Rows ``[x, y, z, radius, r, g, b, intensity]``; the first ``point_count`` are used.
+    point_lights: np.ndarray = field(
+        default_factory=lambda: np.zeros((MAX_POINT_LIGHTS, POINT_LIGHT_FLOATS), np.float32)
+    )
+    point_count: int = 0
 
 
 @dataclass(slots=True)
@@ -65,7 +81,12 @@ class Renderer(ABC):
 
     @abstractmethod
     def create_mesh(self, vertices: np.ndarray, indices: np.ndarray) -> MeshHandle:
-        """Upload a static mesh: ``(V, 6)`` float32 [pos, normal], ``(I,)`` uint16 indices."""
+        """Upload a static mesh: ``(V, VERTEX_FLOATS)`` float32 (see ``render.mesh``) and
+        ``(I,)`` uint16 indices."""
+
+    @abstractmethod
+    def update_mesh(self, mesh: MeshHandle, vertices: np.ndarray, indices: np.ndarray) -> None:
+        """Replace a mesh's data in place (dev hot-reload); handles stay valid."""
 
     @abstractmethod
     def create_instance_stream(self, array: np.ndarray) -> InstanceStream:
@@ -82,6 +103,9 @@ class Renderer(ABC):
 
     @abstractmethod
     def draw_background(self, params: BackgroundParams) -> None: ...
+
+    @abstractmethod
+    def set_lighting(self, lighting: Lighting) -> None: ...
 
     @abstractmethod
     def draw_instances(self, mesh: MeshHandle, stream: InstanceStream, count: int) -> None:

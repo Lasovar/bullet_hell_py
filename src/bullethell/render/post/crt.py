@@ -22,7 +22,8 @@ import math
 
 import numpy as np
 
-from bullethell.render.post.effect import PostEffect, PostPass, uniform_block
+from bullethell.render.post.effect import PostEffect, PostPass
+from bullethell.render.uniforms import uniform_block
 
 MICRO_SLOTS = 4  # mirrors crt.frag.hlsl
 

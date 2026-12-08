@@ -14,11 +14,13 @@ from pathlib import Path
 import numpy as np
 
 from bullethell.render.camera import Camera
+from bullethell.render.instance import INSTANCE_FLOATS
+from bullethell.render.mesh import VERTEX_FLOATS
 from bullethell.render.post.effect import SOURCE, PostChain
 from bullethell.render.renderer import (
-    INSTANCE_FLOATS,
     BackgroundParams,
     InstanceStream,
+    Lighting,
     MeshHandle,
     Renderer,
     RenderStats,
@@ -29,7 +31,9 @@ from bullethell.render.sdl3.pipelines import PipelineLibrary
 from bullethell.render.sdl3.sdl import sdl3
 from bullethell.render.sdl3.targets import SCENE_FORMAT, RenderTargets
 from bullethell.render.text import TEXT_FLOATS, TextBatch, load_font_atlas
+from bullethell.render.uniforms import uniform_block
 
+_F2 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2
 _F3 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3
 MAX_POST_INPUTS = 4  # textures one post pass may sample
 _F4 = sdl3.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4
@@ -56,7 +60,7 @@ class SDL3GPURenderer(Renderer):
         self._text = TextBatch()
         self._text_buffer = InstanceBuffer(ctx, self._text.array)
 
-        self._meshes: list[tuple[ctypes._Pointer, ctypes._Pointer, int]] = []
+        self._meshes: list[list] = []  # [vertex buffer, index buffer, index count]
         self._streams: list[InstanceBuffer] = []
         self._draws: list[tuple[MeshHandle, InstanceStream, int]] = []
         self._chain: PostChain | None = None
@@ -68,14 +72,21 @@ class SDL3GPURenderer(Renderer):
         self.acquire_wait = 0.0  # seconds blocked acquiring the swapchain last frame
         self.output_size = (0, 0)
 
-        # cube.vert cbuffer Frame: row_major float4x4 view_proj; float4 light (xyz dir, w ambient)
-        self._frame_uniforms = np.zeros(20, dtype=np.float32)
-        light = np.array([0.35, -0.55, 0.75], dtype=np.float32)
-        self._frame_uniforms[16:19] = light / np.linalg.norm(light)
-        self._frame_uniforms[19] = 0.25
+        self._frame_uniforms = uniform_block(("view_proj", 16))  # lit.vert cbuffer Frame
+        self._lighting = uniform_block(  # lit.frag cbuffer Lighting
+            ("sun_dir", 4),
+            ("sun_color", 4),
+            ("sky", 4),
+            ("ground", 4),
+            ("eye", 4),
+            ("rim_color", 4),
+            ("lights", 32),
+            ("counts", 4),
+        )
+        self.set_lighting(Lighting())
         self._screen_uniforms = np.zeros(4, dtype=np.float32)  # text.vert cbuffer Screen
 
-        self.pipelines.add("lit_instanced", "cube.vert", "cube.frag", self._describe_lit)
+        self.pipelines.add("lit_instanced", "lit.vert", "lit.frag", self._describe_lit)
         self.pipelines.add("text", "text.vert", "text.frag", self._describe_text)
 
         # Per-frame structs: built once, only pointers/fields change (hot-path rule 7).
@@ -129,6 +140,7 @@ class SDL3GPURenderer(Renderer):
             )
         }
         self._frame_uniforms_ptr = self._frame_uniforms.ctypes.data
+        self._lighting_ptr = self._lighting.ctypes.data
         self._screen_uniforms_ptr = self._screen_uniforms.ctypes.data
 
     # -- setup helpers ---------------------------------------------------------------------
@@ -152,22 +164,25 @@ class SDL3GPURenderer(Renderer):
     def _describe_lit(self, vs, fs) -> sdl3.SDL_GPUGraphicsPipelineCreateInfo:
         buffers = (sdl3.SDL_GPUVertexBufferDescription * 2)(
             sdl3.SDL_GPUVertexBufferDescription(
-                slot=0, pitch=6 * 4, input_rate=sdl3.SDL_GPU_VERTEXINPUTRATE_VERTEX
+                slot=0, pitch=VERTEX_FLOATS * 4, input_rate=sdl3.SDL_GPU_VERTEXINPUTRATE_VERTEX
             ),
             sdl3.SDL_GPUVertexBufferDescription(
                 slot=1, pitch=INSTANCE_FLOATS * 4, input_rate=sdl3.SDL_GPU_VERTEXINPUTRATE_INSTANCE
             ),
         )
-        attributes = (sdl3.SDL_GPUVertexAttribute * 4)(
-            sdl3.SDL_GPUVertexAttribute(location=0, buffer_slot=0, format=_F3, offset=0),
-            sdl3.SDL_GPUVertexAttribute(location=1, buffer_slot=0, format=_F3, offset=12),
-            sdl3.SDL_GPUVertexAttribute(location=2, buffer_slot=1, format=_F4, offset=0),
-            sdl3.SDL_GPUVertexAttribute(location=3, buffer_slot=1, format=_F4, offset=16),
+        # Vertex: pos, normal, (colour, ao), (emission, unused). Instance: three float4 rows.
+        layout = ((0, _F3, 0), (0, _F3, 12), (0, _F4, 24), (0, _F2, 40))
+        layout += ((1, _F4, 0), (1, _F4, 16), (1, _F4, 32))
+        attributes = (sdl3.SDL_GPUVertexAttribute * len(layout))(
+            *(
+                sdl3.SDL_GPUVertexAttribute(location=i, buffer_slot=slot, format=fmt, offset=off)
+                for i, (slot, fmt, off) in enumerate(layout)
+            )
         )
         return sdl3.SDL_GPUGraphicsPipelineCreateInfo(
             vertex_shader=vs,
             fragment_shader=fs,
-            vertex_input_state=sdl3.SDL_GPUVertexInputState(buffers, 2, attributes, 4),
+            vertex_input_state=sdl3.SDL_GPUVertexInputState(buffers, 2, attributes, len(layout)),
             primitive_type=sdl3.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
             rasterizer_state=sdl3.SDL_GPURasterizerState(
                 fill_mode=sdl3.SDL_GPU_FILLMODE_FILL,
@@ -241,11 +256,24 @@ class SDL3GPURenderer(Renderer):
 
     # -- resources -------------------------------------------------------------------------
 
-    def create_mesh(self, vertices: np.ndarray, indices: np.ndarray) -> MeshHandle:
-        vb = upload_static(self.ctx, sdl3.SDL_GPU_BUFFERUSAGE_VERTEX, vertices.astype(np.float32))
+    def _upload_mesh(self, vertices: np.ndarray, indices: np.ndarray) -> list:
+        if vertices.ndim != 2 or vertices.shape[1] != VERTEX_FLOATS or len(indices) == 0:
+            raise ValueError(f"meshes are (V, {VERTEX_FLOATS}) vertices + non-empty indices")
+        usage = sdl3.SDL_GPU_BUFFERUSAGE_VERTEX
+        vb = upload_static(self.ctx, usage, vertices.astype(np.float32))
         ib = upload_static(self.ctx, sdl3.SDL_GPU_BUFFERUSAGE_INDEX, indices.astype(np.uint16))
-        self._meshes.append((vb, ib, len(indices)))
-        return MeshHandle(len(self._meshes) - 1, len(indices))
+        return [vb, ib, len(indices)]
+
+    def create_mesh(self, vertices: np.ndarray, indices: np.ndarray) -> MeshHandle:
+        self._meshes.append(self._upload_mesh(vertices, indices))
+        return MeshHandle(len(self._meshes) - 1)
+
+    def update_mesh(self, mesh: MeshHandle, vertices: np.ndarray, indices: np.ndarray) -> None:
+        new = self._upload_mesh(vertices, indices)
+        old = self._meshes[mesh.id]
+        sdl3.SDL_ReleaseGPUBuffer(self.ctx.device, old[0])  # freed once frames in flight end
+        sdl3.SDL_ReleaseGPUBuffer(self.ctx.device, old[1])
+        self._meshes[mesh.id] = new
 
     def create_instance_stream(self, array: np.ndarray) -> InstanceStream:
         if array.ndim != 2 or array.shape[1] != INSTANCE_FLOATS:
@@ -266,6 +294,19 @@ class SDL3GPURenderer(Renderer):
 
     def draw_background(self, params: BackgroundParams) -> None:
         self._clear = params.clear_color
+
+    def set_lighting(self, lighting: Lighting) -> None:
+        block = self._lighting
+        sun = np.asarray(lighting.sun_direction, dtype=np.float32)
+        block["sun_dir"][:3] = sun / max(float(np.linalg.norm(sun)), 1e-6)
+        block["sun_color"][:3] = lighting.sun_color
+        block["sky"][:3] = lighting.sky
+        block["ground"][:3] = lighting.ground
+        block["eye"][3] = lighting.rim_strength
+        block["rim_color"][:3] = lighting.rim_color
+        count = min(lighting.point_count, len(lighting.point_lights))
+        block["lights"].reshape(-1, 8)[:count] = lighting.point_lights[:count]
+        block["counts"][0] = count
 
     def draw_instances(self, mesh: MeshHandle, stream: InstanceStream, count: int) -> None:
         if count > 0:
@@ -294,7 +335,8 @@ class SDL3GPURenderer(Renderer):
             return
         key = (cam.distance, cam.tilt_deg, cam.fov_deg, *cam.target.tolist(), aspect)
         if key != self._camera_key:
-            self._frame_uniforms[:16] = cam.view_proj(aspect).ravel()
+            self._frame_uniforms["view_proj"][:] = cam.view_proj(aspect).reshape(4, 4)
+            self._lighting["eye"][:3] = cam.eye
             self._camera_key = key
 
     def end_frame(self) -> None:
@@ -352,6 +394,7 @@ class SDL3GPURenderer(Renderer):
             sdl3.SDL_PushGPUVertexUniformData(
                 cmd, 0, self._frame_uniforms_ptr, self._frame_uniforms.nbytes
             )
+            sdl3.SDL_PushGPUFragmentUniformData(cmd, 0, self._lighting_ptr, self._lighting.nbytes)
             for mesh, stream, count in self._draws:
                 vb, ib, index_count = self._meshes[mesh.id]
                 self._mesh_bindings[0].buffer = vb
