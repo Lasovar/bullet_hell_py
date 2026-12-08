@@ -4,3 +4,4 @@
 *.hlsl text eol=lf
 *.hlsli text eol=lf
 *.spv binary
+*.bin binary
