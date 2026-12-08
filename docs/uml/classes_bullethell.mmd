@@ -52,6 +52,7 @@ classDiagram
     change_at : ndarray
     damage : ndarray
     grazed : ndarray
+    half_length : ndarray
     instances : ndarray
     kind : ndarray
     lifetime : ndarray
@@ -65,6 +66,7 @@ classDiagram
     new_speed : ndarray
     prev : ndarray
     radius : ndarray
+    spawned : int
     speed : ndarray
     state : ndarray
     target : tuple
@@ -83,6 +85,7 @@ classDiagram
     color : tuple[float, float, float]
     damage : float
     emission : float
+    half_length : float
     mesh : str
     radius : float
     scale : float
@@ -130,7 +133,7 @@ classDiagram
     near : float
     target : ndarray
     tilt_deg : float
-    fit(half_width: float, half_height: float, aspect: float, margin: float) None
+    fit(half_width: float, half_height: float, aspect: float) None
     project(points: np.ndarray, aspect: float) np.ndarray
     view_proj(aspect: float) np.ndarray
   }
@@ -443,12 +446,15 @@ classDiagram
   class Player {
     BANK : float
     BODY : float
+    EASE : float
     FIRE_EVERY : int
     FOCUS_SPEED : float
     GRAZE : float
     HITBOX : float
     INVULNERABLE : int
+    LEAN : float
     LIVES : int
+    PITCH : float
     SCALE : float
     SHOT_SPEED : float
     SPEED : float
@@ -459,14 +465,17 @@ classDiagram
     focused : bool
     immortal : bool
     invulnerable : int
+    lean : float
     lives : int
+    pitch : float
     prev : tuple
     roll : float
     spawn_point : tuple
+    thrust : float
     x : float
     y
     hit() bool
-    pose(alpha: float) tuple[float, float, float]
+    pose(alpha: float) tuple[float, ...]
     update(input: InputState, world: World) None
     visible(tick: int) bool
   }
@@ -762,7 +771,6 @@ classDiagram
   }
   style ToolsMissingError fill:#EE8866
   class Turret {
-    START_Y : float
     enter : int
     escaped : bool
     hold : int
@@ -775,6 +783,7 @@ classDiagram
     radius : float
     rest : int
     spin : float
+    start_y : float
     y
     yaw
     update(world: World) None

@@ -39,8 +39,8 @@ Status after M3: ABC hierarchies in code are `Renderer` (`SDL3GPURenderer`), `Po
 ### Open questions
 - Lecturer approval: PySDL3 vs pygame-ce + ModernGL. Build behind `Renderer` ABC so the answer changes one module.
 - ~~Does PySDL3's bundled shadercross compile HLSL on macOS?~~ Resolved in M0: PySDL3 ships no shadercross binary at all. `build-assets` uses DXC (HLSL → SPIR-V) and SPIRV-Cross (SPIR-V → MSL) from the Vulkan SDK; players never need a compiler.
-- UI text: PySDL3's macOS SDL_ttf is unusable without Homebrew, so SDL_ttf is not loaded. Decide the text approach (bitmap/SDF font atlas in a shader, or a self-contained SDL_ttf build) in M7.
-- Playfield shape: default is a vertical playfield (~3:4) centered, HUD panels on the sides (classic layout). Revisit after M3 playtest.
+- UI text: PySDL3's macOS SDL_ttf is unusable without Homebrew, so SDL_ttf is not loaded. The 8x8 bitmap font covers the dev overlay and the M3 HUD (drawn into the scene, through the post chain); decide whether menus need more (SDF atlas, self-contained SDL_ttf) in M7.
+- ~~Playfield shape: default is a vertical playfield (~3:4) centered, HUD panels on the sides (classic layout). Revisit after M3 playtest.~~ Resolved after the M3 playtest: a wide 68 x 44 field filling a 16:9 screen under a one-line HUD strip (see Decisions log).
 
 ## 4. Running and building
 - `run.sh` / `run.bat`: install uv if missing (official installer), then `uv run game`.
@@ -132,7 +132,7 @@ def spiral(e: Emitter):
 Emitter helpers (`ring`, `fan`, `aimed`, `line`) write directly into the pool. Coroutines can `yield wait(n)`, `yield until(cond)`, and spawn child emitters.
 
 ### Collision
-- Player vs enemy bullets: one vectorized distance test per tick (tiny player hitbox, classic).
+- Player vs enemy bullets: one vectorized distance test per tick. Long bullets (needles) are capsules along their heading. The player's hitbox is the fuselage, drawn as a glowing core, so what you see is what collides.
 - Player bullets vs enemies: N×M broadcast (M is small). Add a uniform grid only if profiling demands it.
 - Graze detection for free from the same distance array.
 
@@ -155,7 +155,7 @@ Emitter helpers (`ring`, `fan`, `aimed`, `line`) write directly into the pool. C
 One `warp` scalar 0→1→0 on an easing curve drives: scroll speed, star streak length, directional motion blur (excluding player), chromatic aberration, bloom intensity, white flash at peak (hides level/palette switch). Gameplay: clear bullets, player invulnerable, ease player to center.
 
 ### Post chain (order)
-1. Scene into RGBA16F HDR target at render scale
+1. Scene into RGBA16F HDR target at render scale; game UI text is drawn into it last, so every effect below applies to the HUD too (the dev overlay is drawn after the chain, crisp)
 2. Bloom: threshold → downsample chain with blur → additive upsample
 3. Warp directional blur
 4. Hit blur / chromatic aberration pulses (driven by events)
@@ -214,3 +214,8 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
 - 2026-12-08 (M3): Playfield 40 x 52 world units (the §3 vertical ~3:4 default), centred, HUD text in the side panels. `Camera.fit` frames it in closed form for any aspect. The field of view went from 45° to 30°: same tilt, much less keystone (45° made the top edge 30% narrower than the bottom). Lit draws are clipped to the field in world space (`Renderer.set_clip_rect`, a second fragment uniform block), so enemies slide in from behind the frame. Enemy bullets fly at z = 1 above the ships, level with the player's focus-mode hitbox dot, so what overlaps on screen is what collides.
 - 2026-12-08 (M3): Rules: 3 ships; a hit costs a ship, clears every enemy bullet, gives 2.5 s of blinking invulnerability and fires the CRT glitch. Hitbox radius 0.22 (bullets 0.2–0.3, smaller than they look); bullets passing within 1.6 graze once each for 20 points. Grunt 100, turret 1000, stage clear 5000. Enemies cannot be hit outside the field. The bomb (`Action.BOMB`) is not part of M3 and stays unbound to gameplay.
 - 2026-12-08 (M3): `TextBatch` caches glyph layouts by their arguments: the HUD cost 0.18 ms/frame re-laying the same strings and now costs 8 µs. `Renderer.release_instance_stream` frees a stream (a restarted run creates new pools).
+- 2026-12-08 (M3, user playtest): Game UI text goes through the post chain (reverses the M1 entry for the HUD only): `draw_text` writes linear colour into the HDR scene after the 3D draws, so bloom, tonemap and CRT treat it like the rest of the picture. `draw_text(..., overlay=True)` keeps the dev overlay after the chain, crisp. UI is laid out in UI pixels of a 240-line screen (`render.text.UI_LINES`), so one glyph row spans 8 scanlines at any resolution.
+- 2026-12-08 (M3, user playtest): Playfield 68 x 44 (was 40 x 52, "not a mobile game"): it fills a 16:9 screen under a one-line HUD strip. `Camera.fit` takes per-edge margins (closed form when height-bound, bisection when width-bound).
+- 2026-12-08 (M3, user playtest): Hitboxes match what is drawn (the 0.22 hitbox was invisible and confusing). Player hitbox 0.75, the fuselage, drawn as a glowing red core level with the enemy bullets (brighter in focus mode); a thin ring was tried first and vanished against the hull at 240 lines. Orbs collide at their visible radius (0.45); needles are capsules (radius 0.24, half-length 0.36) along their heading. Graze radius 2.1. Bullets 1.6–2x faster (15–24 u/s, fewer per volley) so they fall behind the player instead of drifting with it; player shots 90 u/s. `World.step` at the reference load: 0.45 ms/tick (was 0.31, the capsule test).
+- 2026-12-08 (M3, user playtest): The ship's body shows its motion: it banks and yaws into sideways movement, pitches nose-down/up when moving forward/back, and its two engine flames (point light included) grow when flying forward and shrink when braking. Pose eases towards its target each tick and is interpolated for rendering.
+- 2026-12-08 (M3, user playtest): The CRT curvature is a real lens on the whole picture, now visible because the field reaches the screen edges: curvature 0.1 (was 0.07) bows the field's bottom edge by ~2% of the screen height between centre and corners (11 px at 720p before, 15.5 now), in step with the curved glass, while the centre stays undistorted so controls still map directly.
