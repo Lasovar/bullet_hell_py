@@ -27,6 +27,7 @@ from bullethell.render.instance import (
     new_instances,
 )
 from bullethell.render.renderer import BackgroundParams, InstanceStream, Lighting, Renderer
+from bullethell.render.shake import ScreenShake
 from bullethell.scenes.skies import SKIES
 
 ENEMY_ROWS = 64  # per enemy mesh
@@ -91,7 +92,9 @@ def camera_top() -> float:
 
 
 class WorldView:
-    def __init__(self, renderer: Renderer, meshes: MeshLibrary, world: World) -> None:
+    def __init__(
+        self, renderer: Renderer, meshes: MeshLibrary, world: World, *, shake: bool = True
+    ) -> None:
         self.renderer, self.meshes, self.world = renderer, meshes, world
         field = world.field
         self._streams: list[InstanceStream] = []
@@ -114,7 +117,9 @@ class WorldView:
 
         self.camera = Camera()
         self._aspect = 0.0
+        self._target = self.camera.target.copy()  # framing without shake
         self._clip_rows: list[list[float]] = []
+        self.shake = ScreenShake(enabled=shake)
         self.player_uv = (0.5, 0.5)  # the ship on screen this frame (post effects' focus)
         self.background = BackgroundParams()
         self.flash = 0.0  # warp flash this frame (the scene hands it to the post chain)
@@ -142,8 +147,9 @@ class WorldView:
                 bottom=CAMERA_BOTTOM,
                 side=CAMERA_SIDE,
             )
-            # Rows x, y, w of the view-projection: the player's screen position per frame in
-            # plain float math.
+            self._target = self.camera.target.copy()
+            # Rows x, y, w of the unshaken view-projection: the player's screen position per
+            # frame in plain float math (the post effects' focus does not need the shake).
             self._clip_rows = self.camera.view_proj(aspect)[[0, 1, 3]].tolist()
             self._aspect = aspect
 
@@ -152,6 +158,9 @@ class WorldView:
         width, height = renderer.size
         aspect = width / max(height, 1)
         self.fit_camera(aspect)
+        dx, dy = self.shake.offset((world.tick + alpha) / 60.0)
+        self.camera.target[0] = self._target[0] + dx
+        self.camera.target[1] = self._target[1] + dy
         renderer.set_camera(self.camera)
         self._update_background(alpha)
         pose = world.player.pose(alpha)

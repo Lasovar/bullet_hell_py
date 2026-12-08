@@ -8,7 +8,7 @@ and an input sequence.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -33,9 +33,11 @@ class TickEvents:
     player_hit: bool = False
     kills: int = 0
     grazes: int = 0
+    destroyed: list[Enemy] = field(default_factory=list)  # enemies killed this tick
 
     def reset(self) -> None:
         self.player_hit, self.kills, self.grazes = False, 0, 0
+        self.destroyed.clear()
 
 
 class World:
@@ -257,4 +259,5 @@ class World:
                 enemy.alive = False
                 self.kills += 1
                 self.events.kills += 1
+                self.events.destroyed.append(enemy)
                 self.score += enemy.points

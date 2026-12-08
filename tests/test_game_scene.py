@@ -165,7 +165,9 @@ def test_the_sky_scrolls_streaks_and_switches_under_the_warp_flash() -> None:
         renderer.begin_frame()
         signals.reset()
         services.scenes.render(renderer, 0.5)
-        frames.append((*renderer.backgrounds[-1], signals.flash, signals.warp))
+        view = scene.view
+        jolt = float(np.abs(view.camera.target - view._target).max())
+        frames.append((*renderer.backgrounds[-1], signals.flash, signals.warp, jolt))
     scrolls = [f[1] for f in frames]
     assert scrolls == sorted(scrolls) and scrolls[-1] > scrolls[0]
     assert frames[0][0] == SKIES["violet"] and frames[-1][0] == SKIES["ember"]
@@ -174,6 +176,7 @@ def test_the_sky_scrolls_streaks_and_switches_under_the_warp_flash() -> None:
     assert max(f[2] for f in frames) > 20 * frames[0][2]  # trails stretch into streaks
     assert max(f[3] for f in frames) == 1.0 and frames[-1][3] == 0.0
     assert [f[5] for f in frames] == [f[3] for f in frames]  # post effects see the same warp
+    assert frames[0][6] == 0.0 and frames[-1][6] == 0.0 and max(f[6] for f in frames) > 0.1
 
 
 def hit_player(services: Services, scene: GameScene) -> None:
@@ -188,7 +191,7 @@ def hit_player(services: Services, scene: GameScene) -> None:
     raise AssertionError("the player was never hit")
 
 
-def test_a_hit_pulses_the_post_effects() -> None:
+def test_a_hit_shakes_the_camera_and_pulses_the_post_effects() -> None:
     renderer = FakeRenderer()
     services = make_services(renderer)
     signals = services.post.signals
@@ -196,7 +199,7 @@ def test_a_hit_pulses_the_post_effects() -> None:
     services.scenes.push(scene)
     services.scenes.apply_pending()
     services.scenes.render(renderer, 1.0)
-    assert signals.hit == 0.0
+    assert signals.hit == 0.0 and scene.view.shake.trauma == 0.0
     assert signals.focus == scene.view.player_uv
     x, y = signals.focus
     p = scene.world.player
@@ -204,13 +207,29 @@ def test_a_hit_pulses_the_post_effects() -> None:
     assert (x, y) == pytest.approx((0.5 + 0.5 * ndc[0], 0.5 - 0.5 * ndc[1]), abs=1e-5)
     assert 0.3 < x < 0.7 and 0.6 < y < 1.0  # the ship sits low and centred on screen
     hit_player(services, scene)
+    assert scene.view.shake.trauma > 0.5
     signals.reset()
     services.scenes.render(renderer, 1.0)
     pulse = signals.hit
     assert pulse > 0.8
-    for _ in range(90):  # 1.5 s later the pulse is gone
+    base = scene.view._target
+    assert scene.view.camera.target[:2].tolist() != base[:2].tolist()  # jolted
+    for _ in range(90):  # 1.5 s later the pulse and the shake are gone
         scene.world.step(InputState({}))
         scene._react(scene.world)
     signals.reset()
     services.scenes.render(renderer, 1.0)
-    assert signals.hit == 0.0
+    assert signals.hit == 0.0 and scene.view.shake.trauma == 0.0
+    assert scene.view.camera.target.tolist() == base.tolist()
+
+
+def test_shake_can_be_switched_off() -> None:
+    renderer = FakeRenderer()
+    services = make_services(renderer, settings=Settings(effects_off=frozenset({"shake"})))
+    scene = GameScene(services, "stage1")
+    services.scenes.push(scene)
+    services.scenes.apply_pending()
+    hit_player(services, scene)
+    services.scenes.render(renderer, 1.0)
+    assert scene.view.shake.trauma == 0.0
+    assert scene.view.camera.target.tolist() == scene.view._target.tolist()

@@ -10,6 +10,7 @@ from bullethell.render.post.crt import MICRO_SLOTS, CRTEffect
 from bullethell.render.post.effect import EFFECT_OPTIONS, SOURCE, PostChain
 from bullethell.render.post.motion import HitBlurEffect, WarpBlurEffect
 from bullethell.render.post.tonemap import TonemapEffect
+from bullethell.render.shake import ScreenShake
 from bullethell.render.uniforms import uniform_block
 
 SCENE = OUTPUT = (1280, 720)
@@ -133,7 +134,7 @@ def test_chain_shares_signals_and_skips_idle_effects() -> None:
 
 def test_every_switchable_effect_names_a_known_option() -> None:
     options = {e.option for e in all_effects()} - {None}
-    assert options == set(EFFECT_OPTIONS)
+    assert options <= set(EFFECT_OPTIONS) and "shake" in EFFECT_OPTIONS
     assert TonemapEffect.option is None  # the tonemap is not optional
     assert effects_off(" Bloom, crt,") == {"bloom", "crt"} and effects_off("") == frozenset()
     with pytest.raises(SystemExit):
@@ -165,3 +166,25 @@ def test_blurs_centre_on_the_player_and_scale_with_their_signal() -> None:
     assert w["focus"][:2].tolist() == pytest.approx([0.4, 0.8])
     h = hit.uniforms("hit_blur", 1280, 720, 0.0)
     assert h["params"][:3].tolist() == pytest.approx([hit.strength * 0.5, 0.4, 0.8])
+
+
+def test_shake_decays_and_holds_a_rumble() -> None:
+    shake = ScreenShake(max_offset=2.0, decay=2.0)
+    assert shake.offset(0.3) == (0.0, 0.0)
+    shake.add(0.6)
+    shake.add(0.6)
+    assert shake.trauma == 1.0  # capped
+    offsets = [shake.offset(t / 60) for t in range(60)]
+    assert max(max(abs(x), abs(y)) for x, y in offsets) <= 2.0
+    assert len(set(offsets)) > 30  # it moves
+    for _ in range(31):
+        shake.tick(1 / 60)
+    assert shake.trauma == 0.0 and shake.offset(1.0) == (0.0, 0.0)
+    shake.hold(0.5)
+    assert shake.offset(1.0) != (0.0, 0.0)
+    shake.hold(0.0)
+    assert shake.offset(1.0) == (0.0, 0.0)
+    off = ScreenShake(enabled=False)
+    off.add(1.0)
+    off.hold(1.0)
+    assert off.offset(0.5) == (0.0, 0.0)

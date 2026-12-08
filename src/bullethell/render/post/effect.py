@@ -13,8 +13,9 @@ E = TypeVar("E", bound="PostEffect")
 #: Input name meaning "the image entering this effect" (scene, or the previous effect's output).
 SOURCE = "source"
 
-#: Effects the player can switch off (``--no``, later the options menu): ``PostEffect.option``s.
-EFFECT_OPTIONS = ("bloom", "blur", "aberration", "crt")
+#: Effects the player can switch off (``--no``, later the options menu). "shake" is the camera
+#: shake (``render.shake``), the rest name ``PostEffect.option``s.
+EFFECT_OPTIONS = ("bloom", "blur", "aberration", "shake", "crt")
 
 
 @dataclass(slots=True)

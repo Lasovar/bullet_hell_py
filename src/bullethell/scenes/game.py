@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+from bullethell.core.clock import TICK_DT
 from bullethell.core.input import Action, InputState
 from bullethell.gameplay.levels import STAGES
 from bullethell.gameplay.world import World
@@ -22,6 +23,8 @@ if TYPE_CHECKING:
 LABEL = (0.55, 0.62, 1.0, 1.0)
 VALUE = (1.0, 0.95, 0.55, 1.0)
 HIT_PULSE = 10.0  # ticks: decay time of the impact blur and aberration
+HIT_SHAKE = 0.7  # trauma added when the player is hit
+WARP_RUMBLE = 0.35  # trauma held at full warp
 
 
 class GameScene(Scene):
@@ -35,7 +38,8 @@ class GameScene(Scene):
     def _new_world(self) -> None:
         s = self.services
         self.world = World(s.settings.seed, STAGES[self.stage])
-        self.view = WorldView(s.renderer, s.meshes, self.world)
+        shake = "shake" not in s.settings.effects_off
+        self.view = WorldView(s.renderer, s.meshes, self.world, shake=shake)
         self._hit_tick: int | None = None  # tick of the last hit on the player
 
     def restart(self) -> None:
@@ -59,8 +63,14 @@ class GameScene(Scene):
             self.services.scenes.push(GameOverScene(self.services, self))
 
     def _react(self, world: World) -> None:
-        """Visual reactions to this tick's events: impact pulse, CRT glitch."""
-        if world.events.player_hit:
+        """Visual reactions to this tick's events: shake, impact pulse, CRT glitch."""
+        shake, events = self.view.shake, world.events
+        shake.tick(TICK_DT)
+        shake.hold(WARP_RUMBLE * world.warp.amount(world.tick))
+        for enemy in events.destroyed:  # a handful per tick at most
+            shake.add(min(0.5, 0.1 + enemy.points / 2500.0))
+        if events.player_hit:
+            shake.add(HIT_SHAKE)
             self._hit_tick = world.tick
             try:
                 self.services.post.get(CRTEffect).trigger_glitch()
