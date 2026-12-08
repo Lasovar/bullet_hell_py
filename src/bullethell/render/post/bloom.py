@@ -35,9 +35,9 @@ class BloomEffect(PostEffect):
     def __init__(
         self,
         *,
-        threshold: float = 0.9,
-        knee: float = 0.5,
-        intensity: float = 0.45,
+        threshold: float = 0.25,
+        knee: float = 0.25,
+        intensity: float = 0.7,
         scatter: float = 0.7,
         warp_boost: float = 1.2,
     ) -> None:

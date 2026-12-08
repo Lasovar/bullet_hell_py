@@ -45,6 +45,7 @@ class World:
     SHOTS = 1024  # player shot capacity
     ENEMIES = 128
     GRAZE_POINTS = 20
+    DEATH_DELAY = 60  # ticks the world plays on after the last ship is lost, before game over
     CRUISE = 12.0  # world units per second the ship flies forward (the background scroll)
 
     def __init__(self, seed: int, stage: Stage | None = None, field: Playfield | None = None):
@@ -66,6 +67,7 @@ class World:
         self.warp = Warp()
         self.distance = self.prev_distance = 0.0  # flown so far (world units)
         self.banner: tuple[str, int] | None = None  # (text, last tick shown)
+        self.died_at: int | None = None  # tick the last ship was lost
 
         # Collision scratch, preallocated (hot-path rule: no allocation per tick).
         n, s, e = self.BULLETS, self.SHOTS, self.ENEMIES
@@ -128,7 +130,9 @@ class World:
 
     @property
     def game_over(self) -> bool:
-        return not self.player.alive
+        """The run is over: the last ship was lost ``DEATH_DELAY`` ticks ago (the world plays on
+        until then, so the death can be seen; it then stops stepping)."""
+        return self.died_at is not None and self.tick - self.died_at >= self.DEATH_DELAY
 
     # -- the tick --------------------------------------------------------------------------------
 
@@ -222,6 +226,8 @@ class World:
         if hit and player.hit():
             self.events.player_hit = True
             pool.clear()  # a fresh start after losing a ship
+            if not player.alive:
+                self.died_at = self.tick
 
     def _shots_vs_enemies(self, m: int) -> None:
         shots = self.shots

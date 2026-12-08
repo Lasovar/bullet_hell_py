@@ -31,8 +31,15 @@ class ScreenShake:
         self._noise = np.random.default_rng(seed).uniform(-1.0, 1.0, (2, NOISE_STEPS)).tolist()
 
     def add(self, amount: float) -> None:
+        """An impact: trauma adds up (capped at 1)."""
         if self.enabled:
             self.trauma = min(1.0, self.trauma + amount)
+
+    def kick(self, level: float) -> None:
+        """A small jolt: trauma rises to at least ``level`` but never stacks, so a burst of kills
+        stays a slight shake."""
+        if self.enabled:
+            self.trauma = max(self.trauma, level)
 
     def hold(self, level: float) -> None:
         """Keep the shake at least at ``level`` (set every tick; 0 releases it)."""

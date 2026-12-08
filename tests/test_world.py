@@ -83,12 +83,17 @@ def test_graze_scores_once_per_bullet() -> None:
     assert world.grazes == 1 and world.score == World.GRAZE_POINTS and p.lives == Player.LIVES
 
 
-def test_game_over_freezes_the_world() -> None:
+def test_the_world_plays_on_after_the_last_ship_then_freezes() -> None:
     world, idle = World(1), InputState({})
     for _ in range(Player.LIVES):
         world.player.invulnerable = 0
         bullet_at(world, world.player.x, world.player.hit_y)
         world.step(idle)
+    assert not world.player.alive and world.died_at == world.tick and not world.game_over
+    for _ in range(World.DEATH_DELAY - 1):
+        world.step(idle)
+    assert not world.game_over  # the death plays out
+    world.step(idle)
     assert world.game_over
     tick = world.tick
     world.step(idle)

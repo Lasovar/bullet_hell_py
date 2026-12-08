@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,9 +12,9 @@ from bullethell.core.input import Action, InputState
 from bullethell.game import Services, Settings
 from bullethell.gameplay.emitters import Point
 from bullethell.gameplay.patterns import Ring
-from bullethell.gameplay.player import Player
 from bullethell.gameplay.styles import PINK_ORB
 from bullethell.gameplay.warp import Warp
+from bullethell.gameplay.world import World
 from bullethell.render.post.effect import PostChain
 from bullethell.render.renderer import InstanceStream, MeshHandle, Renderer, RenderStats
 from bullethell.scenes.game import GameScene
@@ -138,9 +139,12 @@ def test_game_over_then_retry_starts_a_fresh_run_and_frees_old_streams() -> None
     scenes.apply_pending()
     old_streams = set(renderer.streams)
     world = scene.world
-    while not world.game_over:  # sit still and get hit, through invulnerability
+    while world.player.alive:  # sit still and get hit, through invulnerability
         world.player.invulnerable = 0
         world.bullets.spawn(world.player.x, world.player.hit_y, 0.0, 0.0, PINK_ORB)
+        scenes.update(services.input)
+    for _ in range(World.DEATH_DELAY):
+        assert scenes.top is scene  # the death plays out first
         scenes.update(services.input)
     scenes.update(services.input)
     assert isinstance(scenes.top, GameOverScene)
@@ -182,9 +186,10 @@ def test_the_sky_scrolls_streaks_and_switches_under_the_warp_flash() -> None:
 def hit_player(services: Services, scene: GameScene) -> None:
     """Step until the player has been hit once (an orb parked on the hitbox)."""
     world = scene.world
+    lives = world.player.lives
     for _ in range(600):
         p = world.player
-        if p.lives < Player.LIVES:
+        if p.lives < lives:
             return
         world.fire(Point(p.x, p.hit_y), Ring(count=1, bursts=1, speed=0.0))
         services.scenes.update(services.input)
@@ -221,6 +226,67 @@ def test_a_hit_shakes_the_camera_and_pulses_the_post_effects() -> None:
     services.scenes.render(renderer, 1.0)
     assert signals.hit == 0.0 and scene.view.shake.trauma == 0.0
     assert scene.view.camera.target.tolist() == base.tolist()
+
+
+def press(action: Action) -> InputState:
+    state = InputState({1: action})
+    state.key_event(1, True)
+    return state
+
+
+def jolt(scene: GameScene) -> float:
+    view = scene.view
+    return float(np.abs(view.camera.target - view._target).max())
+
+
+def test_the_last_hit_shakes_hardest_and_game_over_waits_unless_paused() -> None:
+    renderer = FakeRenderer()
+    services = make_services(renderer)
+    scenes, signals = services.scenes, services.post.signals
+    scene = GameScene(services, "stage1")
+    scenes.push(scene)
+    scenes.apply_pending()
+    scene.world.player.lives = 1
+    hit_player(services, scene)
+    world = scene.world
+    assert not world.player.alive and scene.view.shake.trauma == 1.0
+    for _ in range(10):
+        scenes.update(services.input)
+    scenes.render(renderer, 0.5)
+    assert jolt(scene) > 0.5 and signals.hit > 0.2  # still live: shaking and pulsing
+    scenes.update(press(Action.PAUSE))
+    tick = world.tick
+    for _ in range(2 * World.DEATH_DELAY):  # paused: the death waits
+        scenes.update(services.input)
+        signals.reset()
+        scenes.render(renderer, 0.5)
+        assert jolt(scene) == 0.0 and signals.hit == 0.0  # a still picture under the menu
+    assert world.tick == tick and not isinstance(scenes.top, GameOverScene)
+    scenes.update(press(Action.PAUSE))  # resume
+    assert scenes.top is scene
+    while not isinstance(scenes.top, GameOverScene):
+        scenes.update(services.input)
+    assert world.tick - world.died_at == World.DEATH_DELAY
+    signals.reset()
+    scenes.render(renderer, 0.5)
+    assert jolt(scene) == 0.0 and signals.hit == 0.0
+
+
+def test_kills_jolt_slightly_and_never_stack() -> None:
+    renderer = FakeRenderer()
+    services = make_services(renderer)
+    scene = GameScene(services, "stage1")
+    world, shake = scene.world, scene.view.shake
+    world.events.destroyed.append(SimpleNamespace(points=100))
+    scene._react(world)
+    grunt = shake.trauma
+    world.events.destroyed[:] = [SimpleNamespace(points=100)] * 5  # a burst
+    scene._react(world)
+    assert grunt * grunt * shake.max_offset > 0.25  # about a CRT line at 1080p: visible
+    assert shake.trauma <= grunt  # five kills at once: no bigger
+    world.events.destroyed[:] = [SimpleNamespace(points=1000)]
+    scene._react(world)
+    assert grunt < shake.trauma <= 0.5  # bigger enemies jolt more, but only slightly
 
 
 def test_shake_can_be_switched_off() -> None:

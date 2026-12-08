@@ -153,12 +153,14 @@ class WorldView:
             self._clip_rows = self.camera.view_proj(aspect)[[0, 1, 3]].tolist()
             self._aspect = aspect
 
-    def render(self, renderer: Renderer, alpha: float) -> None:
+    def render(self, renderer: Renderer, alpha: float, *, shake: bool = True) -> None:
+        """Draw the world at ``alpha`` between ticks; ``shake`` False holds the camera still (the
+        game is paused or over)."""
         world = self.world
         width, height = renderer.size
         aspect = width / max(height, 1)
         self.fit_camera(aspect)
-        dx, dy = self.shake.offset((world.tick + alpha) / 60.0)
+        dx, dy = self.shake.offset((world.tick + alpha) / 60.0) if shake else (0.0, 0.0)
         self.camera.target[0] = self._target[0] + dx
         self.camera.target[1] = self._target[1] + dy
         renderer.set_camera(self.camera)

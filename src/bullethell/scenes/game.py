@@ -24,6 +24,9 @@ LABEL = (0.55, 0.62, 1.0, 1.0)
 VALUE = (1.0, 0.95, 0.55, 1.0)
 HIT_PULSE = 10.0  # ticks: decay time of the impact blur and aberration
 HIT_SHAKE = 0.7  # trauma added when the player is hit
+DEATH_SHAKE = 1.0  # ... and when it was the last ship
+KILL_SHAKE = 0.36  # trauma a kill raises the shake to (bigger enemies more, up to KILL_SHAKE_MAX)
+KILL_SHAKE_MAX = 0.5
 WARP_RUMBLE = 0.35  # trauma held at full warp
 
 
@@ -68,9 +71,9 @@ class GameScene(Scene):
         shake.tick(TICK_DT)
         shake.hold(WARP_RUMBLE * world.warp.amount(world.tick))
         for enemy in events.destroyed:  # a handful per tick at most
-            shake.add(min(0.5, 0.1 + enemy.points / 2500.0))
+            shake.kick(min(KILL_SHAKE_MAX, KILL_SHAKE + enemy.points / 6000.0))
         if events.player_hit:
-            shake.add(HIT_SHAKE)
+            shake.add(HIT_SHAKE if world.player.alive else DEATH_SHAKE)
             self._hit_tick = world.tick
             try:
                 self.services.post.get(CRTEffect).trigger_glitch()
@@ -78,14 +81,15 @@ class GameScene(Scene):
                 pass
 
     def render(self, renderer: Renderer, alpha: float) -> None:
-        if self.services.scenes.top is not self:
-            alpha = 1.0  # paused / game over: hold the last tick
+        live = self.services.scenes.top is self
+        if not live:
+            alpha = 1.0  # paused / game over: hold the last tick, still (no shake or impact)
         view = self.view
-        view.render(renderer, alpha)
+        view.render(renderer, alpha, shake=live)
         signals = self.services.post.signals
         signals.warp, signals.flash = view.background.warp, view.flash
         signals.focus = view.player_uv
-        if self._hit_tick is not None:
+        if live and self._hit_tick is not None:
             age = self.world.tick - 1 + alpha - self._hit_tick
             signals.hit = math.exp(-max(age, 0.0) / HIT_PULSE) if age < 6 * HIT_PULSE else 0.0
         self._draw_hud(renderer)
