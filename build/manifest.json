@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "shaders": {
+    "crt.frag": {
+      "hash": "a417068853e49d26cfe0dabecc08156ec7412c09d5ae6f3cb05221e2276f2ac0",
+      "outputs": [
+        "build/shaders/crt.frag.spv",
+        "build/shaders/crt.frag.msl",
+        "build/shaders/crt.frag.json"
+      ]
+    },
+    "cube.frag": {
+      "hash": "91d6eed3eab4c9267b21617cf3d7700810a437cac5f267d02cd386c126b01a7f",
+      "outputs": [
+        "build/shaders/cube.frag.spv",
+        "build/shaders/cube.frag.msl",
+        "build/shaders/cube.frag.json"
+      ]
+    },
+    "cube.vert": {
+      "hash": "9a9f0625c518856e1054eddd7f76145fb1b8e90dbe4e001688d3626804b9d0e7",
+      "outputs": [
+        "build/shaders/cube.vert.spv",
+        "build/shaders/cube.vert.msl",
+        "build/shaders/cube.vert.json"
+      ]
+    },
+    "fullscreen.vert": {
+      "hash": "77d843aecdd2340392ed6f9d0b948ae9f9403c5c7389d38a9c5d6feb1a14d57f",
+      "outputs": [
+        "build/shaders/fullscreen.vert.spv",
+        "build/shaders/fullscreen.vert.msl",
+        "build/shaders/fullscreen.vert.json"
+      ]
+    }
+  }
+}
