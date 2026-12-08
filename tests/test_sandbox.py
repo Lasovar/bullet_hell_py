@@ -17,9 +17,9 @@ def test_orbit_tick_writes_float32_state_in_place() -> None:
     field.write_instances(0.5)
     assert [b.ctypes.data for b in buffers] == pointers
     assert all(b.dtype == np.float32 for b in buffers)
-    radius = np.hypot(field.curr[:, 0], field.curr[:, 1])
+    radius = np.hypot(field.curr[0], field.curr[1])
     assert np.allclose(radius, field.radius, rtol=1e-4)
-    assert np.all(np.abs(field.curr[:, 2] - field.z0) <= field.bob + 1e-6)
+    assert np.all(np.abs(field.curr[2] - field.z0) <= field.bob + 1e-6)
 
 
 def test_orbit_interpolation_endpoints() -> None:
@@ -27,11 +27,11 @@ def test_orbit_interpolation_endpoints() -> None:
     field.reset(1.0)
     field.tick(1.0 + TICK_DT)
     field.write_instances(0.0)
-    assert np.allclose(field.instances[:, 0:3], field.prev[:, 0:3])
-    assert np.allclose(field.instances[:, 7], field.prev[:, 3])
+    assert np.allclose(field.instances[:, 0:3], field.prev[0:3].T)
+    assert np.allclose(field.instances[:, 7], field.prev[3])
     field.write_instances(1.0)
-    assert np.allclose(field.instances[:, 0:3], field.curr[:, 0:3])
-    assert np.allclose(field.instances[:, 7], field.curr[:, 3])
+    assert np.allclose(field.instances[:, 0:3], field.curr[0:3].T)
+    assert np.allclose(field.instances[:, 7], field.curr[3])
 
 
 def test_orbit_is_deterministic_for_a_seed() -> None:
