@@ -6,10 +6,10 @@ Top-down space bullet hell in Python. Voxel-art 3D models on a 2D gameplay plane
 
 ## Stack
 - Python 3.13, managed by **uv** (`pyproject.toml` + `uv.lock`). Never use pip directly.
-- **PySDL3** (pinned exact version): window, input, audio (SDL3_mixer), SDL GPU API for rendering.
+- **PySDL3** (pinned exact version): window, input, audio (SDL3_mixer), SDL GPU API for rendering. SDL binaries are pinned and fetched by `render/sdl3/sdl.py`; always import SDL through that module, never `import sdl3` directly.
 - **SDL GPU backends: Vulkan and Metal only.** No D3D12/DXIL/DXBC anywhere. Create the device with `SPIRV | MSL` formats only; Windows runs on Vulkan.
 - **NumPy** for all bulk data (bullets, particles, instance buffers, matrices).
-- Shaders: **HLSL** source in `assets/shaders/`, compiled by SDL_shadercross into `.spv` + `.msl` in `build/shaders/` (committed).
+- Shaders: **HLSL** source in `assets/shaders/`, compiled by DXC (→ `.spv`) and SPIRV-Cross (→ `.msl` + reflection `.json`) into `build/shaders/` (committed). Both tools come with the LunarG Vulkan SDK; only shader authors need it. PySDL3 ships no shadercross.
 - Models: **MagicaVoxel `.vox`** in `assets/models/`, meshed offline into `build/meshes/` (committed).
 - Fallback renderer if PySDL3 is rejected by the lecturer: pygame-ce + ModernGL (GLSL, OpenGL 4.1 max on macOS, so no compute shaders).
 

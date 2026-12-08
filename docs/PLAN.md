@@ -21,9 +21,9 @@ OOP lives in cold paths (dozens of objects, per-frame or rarer). Hot paths are N
 | Area | Decision | Why |
 |---|---|---|
 | Env/packaging | uv, `pyproject.toml`, `uv.lock`, Python 3.13 pinned in `.python-version` | One command; uv downloads Python itself |
-| Platform layer | PySDL3 (pin exact version; currently beta 0.9.x) | Bundles SDL3, mixer, image, ttf, shadercross for Win/Mac/Linux x64+arm64 |
+| Platform layer | PySDL3 0.9.12b1 (pinned) + SDL 3.4.16 binaries from PySDL3-Build v3.4.16, fetched once into `.sdl3-bin/` by `render/sdl3/sdl.py` (SHA-256 checked; SDL3, image, mixer only) | ctypes wrapper for Win/Mac/Linux x64+arm64. Its own downloader is unpinned and its macOS SDL_ttf needs Homebrew, so we pin and filter the binaries (M0) |
 | GPU API | SDL GPU, **Vulkan + Metal only** | No DXC/DXIL dependency. Windows uses Vulkan |
-| Shader source | HLSL → shadercross → `.spv` + `.msl` | Write once; shadercross native input |
+| Shader source | HLSL → DXC → `.spv`; SPIRV-Cross → `.msl` + reflection `.json` | Write once. PySDL3 ships no shadercross; DXC + SPIRV-Cross come with the LunarG Vulkan SDK (dev-only, outputs committed) |
 | Bulk data | NumPy struct-of-arrays pools | C-speed updates; arrays double as instance buffers |
 | ECS | **None.** Pools + plain classes | Python ECS libs store Python objects; no cache benefit |
 | Bullet behaviour | Parametric per-bullet data + Python coroutine emitters | Per-pattern Python, per-bullet data |
@@ -36,14 +36,15 @@ OOP lives in cold paths (dozens of objects, per-frame or rarer). Hot paths are N
 
 ### Open questions
 - Lecturer approval: PySDL3 vs pygame-ce + ModernGL. Build behind `Renderer` ABC so the answer changes one module.
-- Does PySDL3's bundled shadercross compile HLSL on macOS (i.e. does it ship DXC)? Verified in M0. If not: author shaders the same way, but compile with a dev-only tool (`glslc`/DXC via Homebrew) into committed `.spv`, then shadercross SPIR-V → MSL. Players never need a compiler either way.
+- ~~Does PySDL3's bundled shadercross compile HLSL on macOS?~~ Resolved in M0: PySDL3 ships no shadercross binary at all. `build-assets` uses DXC (HLSL → SPIR-V) and SPIRV-Cross (SPIR-V → MSL) from the Vulkan SDK; players never need a compiler.
+- UI text: PySDL3's macOS SDL_ttf is unusable without Homebrew, so SDL_ttf is not loaded. Decide the text approach (bitmap/SDF font atlas in a shader, or a self-contained SDL_ttf build) in M7.
 - Playfield shape: default is a vertical playfield (~3:4) centered, HUD panels on the sides (classic layout). Revisit after M3 playtest.
 
 ## 4. Running and building
 - `run.sh` / `run.bat`: install uv if missing (official installer), then `uv run game`.
 - `[project.scripts]`: `game = "bullethell.main:main"`, `build-assets = "bullethell.tools.build_assets:main"`.
 - `game` calls the asset build first. The build is **incremental**: it hashes every source file (shader + includes, `.vox`) into `build/manifest.json` and only rebuilds what changed.
-- Build outputs in `build/` are **committed**, so a fresh clone runs even without a shader compiler.
+- Build outputs in `build/` are **committed**, so a fresh clone runs even without a shader compiler. Only shader authors need the LunarG Vulkan SDK (`dxc`, `spirv-cross` on PATH or under `$VULKAN_SDK/bin`); `game` only warns if they are missing.
 - Dev mode (`uv run game --dev`): shader hot-reload on file change, debug overlay (frame time, pool counts, draw calls).
 
 ## 5. Repository layout
@@ -193,3 +194,5 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
 - 2026-12-08: Voxel art authored in MagicaVoxel, rendered as real instanced meshes; pre-rendered sprites only as a pure-pygame fallback.
 - 2026-12-08: uv for one-command setup; compiled assets committed.
 - 2026-12-08: Smooth (not pixel-snapped) procedural background; native resolution with render scale.
+- 2026-12-08 (M0): PySDL3 ships no SDL_shadercross (PySDL3-Build has no build step for it). Shaders compile HLSL → DXC → SPIR-V → SPIRV-Cross → MSL with the LunarG Vulkan SDK, dev-only; MSL uses SPIR-V binding decorations as Metal indices (matches SDL for uniform buffers + sampled textures; storage buffers need a remap first).
+- 2026-12-08 (M0): PySDL3's own binary download is unpinned, and on macOS its libSDL3_ttf links Homebrew harfbuzz/freetype, so `import sdl3` crashes without Homebrew. We fetch PySDL3-Build v3.4.16 ourselves (SHA-256 pinned) into `.sdl3-bin/` and load only SDL3, SDL3_image, SDL3_mixer. All code imports SDL via `bullethell.render.sdl3.sdl`.
