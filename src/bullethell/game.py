@@ -16,7 +16,8 @@ from bullethell.audio.audio import Audio, NullAudio
 from bullethell.core.clock import FixedStepClock
 from bullethell.core.events import EventPump
 from bullethell.core.frame_stats import FrameStats
-from bullethell.core.input import Action, InputState, default_key_bindings
+from bullethell.core.gamepads import Gamepads
+from bullethell.core.input import Action, InputState, default_key_bindings, default_pad_bindings
 from bullethell.core.preferences import Preferences
 from bullethell.core.scores import HighScores
 from bullethell.render.post.aberration import ChromaticAberrationEffect
@@ -62,6 +63,7 @@ class Services:
     scores: HighScores = field(default_factory=HighScores)
     preferences: Preferences = field(default_factory=Preferences)
     audio: Audio = field(default_factory=NullAudio)
+    gamepads: Gamepads | None = None  # None without SDL (tests)
     quit_requested: bool = False
 
 
@@ -84,7 +86,7 @@ class Game:
             "bullet_hell_py", *settings.window, driver=settings.driver, vsync=settings.vsync
         )
         renderer = SDL3GPURenderer(self.ctx, render_scale=settings.render_scale)
-        input = InputState(default_key_bindings())  # noqa: A001
+        input = InputState(default_key_bindings(), default_pad_bindings())  # noqa: A001
         self.crt = CRTEffect()
         self.bloom = BloomEffect()
         # Blurs before bloom: the HUD is drawn into bloom's input, so it glows and goes through
@@ -115,9 +117,10 @@ class Game:
             scores=HighScores(data / "scores.json" if data else None),
             preferences=preferences,
             audio=open_audio(settings.mute),
+            gamepads=Gamepads(input),
         )
         self.services.audio.set_volume(preferences.music, preferences.sound)
-        self.events = EventPump(input)
+        self.events = EventPump(input, self.services.gamepads)
         self.overlay = DevOverlay(visible=settings.dev)
         self.watcher = None
         if settings.dev:
@@ -212,6 +215,8 @@ class Game:
         for scene in reversed(self.services.scenes.scenes):
             scene.exit()
         self.services.audio.close()
+        if self.services.gamepads is not None:
+            self.services.gamepads.close()
         size = self.services.renderer.size
         self.services.renderer.close()
         self.ctx.close()
