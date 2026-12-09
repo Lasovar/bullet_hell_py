@@ -31,7 +31,7 @@ fragment main0_out main0(main0_in in [[stage_in]], constant type_Background& Bac
     main0_out out = {};
     float4 _80 = float4((in.in_var_TEXCOORD0.x * 2.0) - 1.0, 1.0 - (in.in_var_TEXCOORD0.y * 2.0), 1.0, 1.0) * Background.inv_view_proj;
     float3 _89 = fast::normalize((_80.xyz / float3(_80.w)) - Background.eye.xyz);
-    float _96 = (Background.eye.z + 1050.0) / precise::max(-_89.z, 9.9999997473787516355514526367188e-05);
+    float _96 = (Background.eye.z + 1470.0) / precise::max(-_89.z, 9.9999997473787516355514526367188e-05);
     float2 _100 = Background.eye.xy + (_89.xy * _96);
     float2 _118 = (float3(_100.x, _100.y + Background.motion.x, _96).xy / float2(Background.nebula_b.w)) + float2(Background.nebula_c.w * 13.69999980926513671875);
     float _121 = Background.eye.w * 0.0040000001899898052215576171875;

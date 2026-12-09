@@ -28,7 +28,7 @@ OVERFLOW_POINTS = 50  # score per power point collected while already at full po
 
 #: Homing shots: slower than the straight ones, turning at most ``HOMING_TURN`` rad/s; teal and
 #: as dim as the straight shots, so they never compete with enemy bullets.
-HOMING_SPEED = 85.0
+HOMING_SPEED = 119.0
 HOMING_TURN = 9.0
 HOMING_LANE = 6.0  # half width of the straight shots' column: enemies in it are homed on last
 HOMING_SHOT = BulletStyle(

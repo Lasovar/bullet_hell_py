@@ -29,7 +29,7 @@ class ScreenShake:
     def __init__(
         self,
         *,
-        max_offset: float = 2.2,
+        max_offset: float = 3.1,
         decay: float = 1.6,
         frequency: float = 20.0,
         seed: int = 7,

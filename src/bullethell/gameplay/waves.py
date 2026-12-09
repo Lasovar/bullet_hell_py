@@ -199,5 +199,5 @@ def stress(w: World) -> Script:
         for col in range(10):
             x = -hw + 3.0 + col * (2.0 * hw - 6.0) / 9.0
             y = hh - 3.0 - row * 3.5
-            w.spawn(Turret(x, y, [ring], start_y=_top(w), hold=None, rest=42, hp=float("inf")))
+            w.spawn(Turret(x, y, [ring], start_y=_top(w), hold=None, rest=60, hp=float("inf")))
             yield None

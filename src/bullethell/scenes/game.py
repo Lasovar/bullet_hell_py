@@ -27,11 +27,11 @@ DEATH_SHAKE = 1.0  # ... and when it was the last ship
 #: Punches (world units; a CRT line is about 0.28): every kill visibly jolts the view, bigger
 #: enemies more (a punch alone: trauma noise could cancel part of it); a hit or the last ship's
 #: loss jolts it hard, on top of the trauma.
-KILL_PUNCH = 0.5
-KILL_PUNCH_MAX = 1.0
-HIT_PUNCH = 1.2
-DEATH_PUNCH = 1.8
-BREAK_PUNCH = 1.4  # a boss phase broken
+KILL_PUNCH = 0.7
+KILL_PUNCH_MAX = 1.4
+HIT_PUNCH = 1.7
+DEATH_PUNCH = 2.5
+BREAK_PUNCH = 2.0  # a boss phase broken
 WARP_RUMBLE = 0.35  # trauma held at full warp
 BIG_KILL = 500  # points: enemies worth this much go out with the big explosion
 
@@ -82,7 +82,7 @@ class GameScene(Scene):
         shake.hold(WARP_RUMBLE * world.warp.amount(world.tick))
         now = world.tick / 60.0  # the shake's clock (seconds of world time)
         for enemy in events.destroyed:  # a handful per tick at most
-            shake.punch(min(KILL_PUNCH_MAX, KILL_PUNCH + enemy.points / 2000.0), now)
+            shake.punch(min(KILL_PUNCH_MAX, KILL_PUNCH + enemy.points / 1400.0), now)
         if events.boss_break:  # a phase broken: a big jolt and a glitch, like a hit
             shake.punch(BREAK_PUNCH, now)
             self._glitch()

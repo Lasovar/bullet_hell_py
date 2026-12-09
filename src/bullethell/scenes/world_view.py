@@ -34,7 +34,7 @@ from bullethell.scenes.effects import Effects
 from bullethell.scenes.skies import SKIES
 
 ENEMY_ROWS = 64  # per enemy mesh
-RAIL_VOXEL = 0.35
+RAIL_VOXEL = 0.5
 RAIL_DOTS = 4  # the edge line between the corner brackets: one voxel in every RAIL_DOTS
 BRACKET = 10  # corner bracket arm length, voxels
 #: Camera framing (NDC margins): the field fits under the HUD strip with room around it.

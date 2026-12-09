@@ -25,11 +25,13 @@ import numpy as np
 
 from bullethell.core.clock import TICK_DT
 from bullethell.gameplay import collision
+from bullethell.gameplay.playfield import Playfield
 from bullethell.gameplay.pools import BulletPool
 from bullethell.gameplay.styles import PINK_ORB
 
-BOUNDS = (-76.0, -41.0, 76.0, 52.0)  # the field's despawn bounds
-PLAYER = (0.0, -24.0, 0.5)  # x, y, hitbox radius
+FIELD = Playfield()
+BOUNDS = FIELD.despawn_bounds
+PLAYER = (0.0, -0.7 * FIELD.half_height, 0.5)  # x, y, hitbox radius (the ship's start)
 SIZES = (1000, 5000, 20000)
 
 
@@ -61,8 +63,9 @@ class Bullet:
 
 def volley(rng: np.random.Generator, n: int) -> tuple[np.ndarray, ...]:
     """``n`` bullets scattered over the upper field, heading every way, some curving."""
-    x = rng.uniform(-60.0, 60.0, n)
-    y = rng.uniform(-10.0, 45.0, n)
+    hw, hh = FIELD.half_width, FIELD.half_height
+    x = rng.uniform(-1.2 * hw, 1.2 * hw, n)
+    y = rng.uniform(-0.3 * hh, 1.35 * hh, n)
     angle = rng.uniform(0.0, 2.0 * math.pi, n)
     speed = rng.uniform(8.0, 20.0, n)
     ang_vel = np.where(rng.random(n) < 0.3, rng.uniform(-0.6, 0.6, n), 0.0)
@@ -119,8 +122,9 @@ def bench_arrays(n: int, ticks: int) -> float:
 def bench_pairs(shots: int, enemies: int, ticks: int) -> tuple[float, float]:
     """Shots against enemies, every pair: (objects, arrays) median ms per tick."""
     rng = np.random.default_rng(2)
-    sx, sy = rng.uniform(-50, 50, shots), rng.uniform(-30, 40, shots)
-    ex, ey = rng.uniform(-50, 50, enemies), rng.uniform(0, 40, enemies)
+    hw, hh = FIELD.half_width, FIELD.half_height
+    sx, sy = rng.uniform(-hw, hw, shots), rng.uniform(-0.9 * hh, 1.2 * hh, shots)
+    ex, ey = rng.uniform(-hw, hw, enemies), rng.uniform(0.0, 1.2 * hh, enemies)
     sr, er = np.full(shots, 0.6), np.full(enemies, 1.6)
     shot_objs = [Bullet(float(x), float(y), 0.0, 0.0, 0.0) for x, y in zip(sx, sy, strict=True)]
     enemy_objs = [Bullet(float(x), float(y), 0.0, 0.0, 0.0) for x, y in zip(ex, ey, strict=True)]

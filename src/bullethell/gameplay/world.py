@@ -77,7 +77,7 @@ class World:
     BONUS_POINT_CHANCE = 0.35  # a grunt also drops a score item this often
     GRAZE_POINTS = 20
     DEATH_DELAY = 60  # ticks the world plays on after the last ship is lost, before game over
-    CRUISE = 12.0  # world units per second the ship flies forward (the background scroll)
+    CRUISE = 16.8  # world units per second the ship flies forward (the background scroll)
 
     def __init__(self, seed: int, stage: Stage | None = None, field: Playfield | None = None):
         self.field = field or Playfield()

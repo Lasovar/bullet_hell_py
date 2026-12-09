@@ -157,7 +157,7 @@ class BulletPool(Pool):
     KIND_PLAIN = 0
     KIND_HOMING = 1
     HOMING_REACH = 200.0  # world units
-    HOMING_RANK = 1.0e5  # cost per rank down: more than any squared distance in the field
+    HOMING_RANK = 1.0e6  # cost per rank down: more than any squared distance in the field
 
     def __init__(
         self, capacity: int, bounds: tuple[float, float, float, float], *, max_targets: int = 0

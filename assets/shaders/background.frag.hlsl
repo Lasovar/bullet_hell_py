@@ -11,16 +11,16 @@
 Texture2D<float4> nebula_tex : register(t0, space2);
 SamplerState nebula_smp : register(s0, space2);
 
-static const float GALAXY_DEPTH = 840.0;
-static const float GALAXY_PERIOD = 675.0;  // world units of scroll between galaxy slots
+static const float GALAXY_DEPTH = 1176.0;
+static const float GALAXY_PERIOD = 945.0;  // world units of scroll between galaxy slots
 static const int MAX_TRAIL_CELLS = 12;
 // Star layers: depth below the play plane, cell size (world units, ~11-14 UI px on screen),
-// fraction of cells holding a star, brightness. Scaled with the camera distance (~126).
+// fraction of cells holding a star, brightness. Scaled with the camera distance (~176).
 static const float4 LAYERS[4] = {
-    float4(38.0, 4.8, 0.16, 1.0),
-    float4(105.0, 6.6, 0.28, 0.75),
-    float4(240.0, 9.9, 0.42, 0.55),
-    float4(540.0, 21.8, 0.6, 0.42),
+    float4(53.2, 6.72, 0.16, 1.0),
+    float4(147.0, 9.24, 0.28, 0.75),
+    float4(336.0, 13.86, 0.42, 0.55),
+    float4(756.0, 30.52, 0.6, 0.42),
 };
 
 // The galaxy of the nearest slot along the scroll direction, if that slot has one.
@@ -32,9 +32,9 @@ float3 galaxy_at(float2 u)
     {
         return 0.0;
     }
-    float2 centre = float2((hash11(seed + 1.1) - 0.5) * 540.0,
+    float2 centre = float2((hash11(seed + 1.1) - 0.5) * 756.0,
                            (slot + (hash11(seed + 2.2) - 0.5) * 0.3) * GALAXY_PERIOD);
-    float radius = 82.0 + 68.0 * hash11(seed + 3.3);
+    float radius = 115.0 + 95.0 * hash11(seed + 3.3);
     float angle = hash11(seed + 4.4) * TAU;
     float tilt = 0.35 + 0.45 * hash11(seed + 5.5);  // inclination: 1 = face-on
     float2 d = u - centre;

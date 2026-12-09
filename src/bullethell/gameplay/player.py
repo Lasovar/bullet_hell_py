@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 class Player:
-    SPEED, FOCUS_SPEED = 42.0, 17.0  # world units per second
+    SPEED, FOCUS_SPEED = 59.0, 20.0  # world units per second
     #: Pose that shows where the ship is going: bank (roll) and nose lean (yaw) for sideways,
     #: nose down flying forward / up flying back (pitch). Eased so it reads as momentum.
     BANK, LEAN, PITCH = 0.6, 0.16, 0.3
@@ -26,7 +26,7 @@ class Player:
     HITBOX = 0.5  # shown by the glowing core drawn on the ship
     HITBOX_Y = -1.1  # the hitbox sits towards the back of the ship
     GRAZE = 2.0  # bullets passing this close to the hitbox score a graze
-    SHOT_SPEED = 120.0
+    SHOT_SPEED = 168.0
     FIRE_EVERY = 4  # ticks between volleys
     LIVES = 3
     INVULNERABLE = 150  # ticks after a hit
