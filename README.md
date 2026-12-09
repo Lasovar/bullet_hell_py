@@ -75,6 +75,7 @@ For 5,000 bullets the arrays are about 12x faster than one object per bullet. Te
 
 - [`docs/report/design.md`](docs/report/design.md): the design write-up, with the measurements.
 - [`docs/PLAN.md`](docs/PLAN.md): every design decision and the reason for it.
+- [`docs/ONBOARDING.md`](docs/ONBOARDING.md): a technical tour for developers: how it runs, what changed from the plan, and how to add models, shaders, patterns and enemies.
 - [`docs/uml/`](docs/uml/): class diagrams generated from the code.
 
 Stack:
