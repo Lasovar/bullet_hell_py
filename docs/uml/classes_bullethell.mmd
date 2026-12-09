@@ -413,6 +413,7 @@ classDiagram
   }
   style EnemyGroup fill:#AAAA00
   class EventPump {
+    gamepads : Gamepads | None
     input
     quit : bool
     poll() None
@@ -486,6 +487,18 @@ classDiagram
     update(input: InputState) None
   }
   style GameScene fill:#EE8866
+  class Gamepads {
+    available
+    count : int
+    input
+    added(pad: int) None
+    axis(pad: int, axis: int, value: int) None
+    button(pad: int, button: int, down: bool) None
+    close() None
+    removed(pad: int) None
+    rumble(low: float, high: float, ms: int) None
+  }
+  style Gamepads fill:#BBCC33
   class GpuContext {
     device
     driver : str
@@ -539,6 +552,12 @@ classDiagram
     save() bool
   }
   style HighScores fill:#BBCC33
+  class Hint {
+    input
+    keys
+    pad
+  }
+  style Hint fill:#DDDDDD
   class HitBlurEffect {
     option : str
     passes : tuple
@@ -562,12 +581,19 @@ classDiagram
   style Hud fill:#DDDDDD
   class InputState {
     bindings : dict[int, Action]
+    device : str
+    faces : dict
     held : ndarray
+    pad_bindings : dict
     clear() None
     end_tick() None
     is_held(action: Action) bool
     key_event(key: int, down: bool, repeat: bool) None
     movement() tuple[float, float]
+    pad_button(pad: int, button: int, down: bool) None
+    pad_removed(pad: int) None
+    pad_stick(pad: int, x: float, y: float) None
+    pad_trigger(pad: int, trigger: int, value: float) None
     pressed(action: Action) bool
     released(action: Action) bool
   }
@@ -811,6 +837,7 @@ classDiagram
     name : str
     patterns : tuple[Pattern, ...]
     rest : int
+    under : tuple[Pattern, ...]
   }
   style Phase fill:#AAAA00
   class PipelineLibrary {
@@ -1161,6 +1188,7 @@ classDiagram
   class Services {
     audio
     clock
+    gamepads : Gamepads | None
     input
     meshes
     post
@@ -1608,6 +1636,7 @@ classDiagram
   Button --|> Widget
   Choice --|> Button
   HealthBar --|> Widget
+  Hint --|> Label
   Label --|> Widget
   Menu --|> Widget
   NameField --|> Widget
@@ -1685,9 +1714,9 @@ classDiagram
   DevOverlay --* Game : overlay
   Hud --* GameScene : hud
   HealthBar --* BossBar : bar
+  Hint --* GameOverScene : hint
   Label --* GameOverScene : prompt
   Label --* GameOverScene : placed
-  Label --* GameOverScene : hint
   Label --* TitleScene : title
   Menu --* GameOverScene : menu
   Menu --* OptionsScene : menu
@@ -1697,6 +1726,7 @@ classDiagram
   MeshLibrary --o Effects : meshes
   Action --o InputState : bindings
   InputState --o EventPump : input
+  InputState --o Gamepads : input
   Services --o Scene : services
   Anchor --o Emitter : anchor
   Playfield --o Player : field

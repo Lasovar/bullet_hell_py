@@ -24,7 +24,7 @@ Status after M8: ABC hierarchies in code are:
 - `Pattern` (`Ring`, `Spiral`, `AimedBurst`, `Converge`, `Petals`, `Wave`).
 - `Enemy` (`Grunt`, `Turret`, `Boss`). `Enemy.step` is a template method around the abstract `update`, and `Boss` holds `Phase`s.
 - `Movement` (`Hover`, `Patrol`, `Still`).
-- `Widget`: `Label`, `Button` (then `Choice`), `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, and the HUD's `BossBar`, `PowerLevel`, `Banner`.
+- `Widget`: `Label` (then `Hint`), `Button` (then `Choice`), `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, and the HUD's `BossBar`, `PowerLevel`, `Banner`.
 - `Audio` (`SDLMixerAudio`, `NullAudio`). Its `play`/`music`/`set_volume` are template methods around abstract backend primitives.
 
 `tools/gen_uml.sh` generates `docs/uml/*.mmd` (the draw.io tidy is still to do). The write-up is `docs/report/design.md`: the objects/arrays split, the hierarchies (a Mermaid diagram of the main ones), and the evidence: `tests/bench_objects.py` (the same bullet work as objects and as arrays) and `tests/bench_pools.py`. `README.md` covers playing, controls, options, screenshots and the developer commands.
@@ -68,7 +68,7 @@ CLAUDE.md
 src/bullethell/
   main.py              # entry point: build assets, create Game, run
   game.py              # Game: owns services + SceneManager, main loop
-  core/                # clock (fixed step), input, events, matrices; scores, preferences (JSON)
+  core/                # clock (fixed step), input, events, gamepads, matrices; scores, preferences (JSON)
   render/
     renderer.py        # Renderer ABC
     particles.py       # particle record layout (mirrored by particle.vert.hlsl)
@@ -127,7 +127,7 @@ render: background → opaque voxel instances → emissive/bullets → particles
 - `Scene(ABC)` → `GameScene`, `SandboxScene`, `MenuScene` → `TitleScene`, `OptionsScene`, `ScoresScene`, `PauseScene`, `GameOverScene`; `SceneManager` is a stack
 - `Enemy(ABC)` → `Grunt`, `Turret`, `Boss` (`Boss` has `list[Phase]`; each `Phase` has a `Movement(ABC)` → `Hover`, `Patrol`, `Still`)
 - `Pattern(ABC)` → `Ring`, `Spiral`, `AimedBurst`, ... each produces an emitter coroutine
-- `Widget(ABC)` → `Label`, `Button` → `Choice`, `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, HUD `BossBar`/`PowerLevel`/`Banner`
+- `Widget(ABC)` → `Label` → `Hint`, `Button` → `Choice`, `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, HUD `BossBar`/`PowerLevel`/`Banner`
 - `Pool` base → `BulletPool`, `ParticlePool`, `ItemPool` (encapsulates arrays; `spawn`, `update`, `kill`, `instance_view`)
 - `Audio(ABC)` → `SDLMixerAudio`, `NullAudio` (template methods: throttling and volumes in the base, mixer calls in the backend)
 
@@ -353,3 +353,10 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
   - Grunts have 2 hit points (were 4): one volley of the starting shot destroys one.
   - A boss phase can fire `under` patterns: each repeats on its own for the whole phase, beside the phase's rotation. The Warden's NEEDLE WEAVE adds slow violet rings under its swaying stream (16 orbs at 10 units/s, a pair every 75 ticks).
   - Player and novice bots, 3 seeds per level: no hits on any level. NEEDLE WEAVE takes 47–51 s (was 38).
+- 2026-12-09 (M8, user request): Gamepad support (`core/gamepads.py`), through SDL's gamepad API, so every pad SDL knows (Xbox, PlayStation, Switch, most others) uses one positional layout.
+  - Buttons map to the same actions as keys: south (A, cross) shoots, the right trigger too; west (X, square), either shoulder and the left trigger focus; east (B, circle) is back in menus (the unused bomb action); Start pauses and confirms (menus, the name entry); Back/Select is back; the d-pad moves like the arrow keys.
+  - The left stick steers the ship at full speed in the direction it points, past a 0.3 dead zone. A half tilt does not give a half speed: the ship keeps its two balanced speeds, normal and focus, as on the keyboard. Pushed past 0.6, the stick also presses the d-pad directions (menus), released under 0.4. Triggers press past 0.5 and release under 0.3.
+  - An action is held while any of its sources is (a key, a button, a trigger, a stick direction), so releasing one never cancels another. Unplugging a pad releases what it held; pads connect and disconnect at any time.
+  - The controls line on every screen (`Hint`) follows the device used last and names the pad's own face buttons (A/B, CROSS/CIRCLE), from SDL's button labels.
+  - Rumble on the pad in use: a light buzz per kill, more for big kills and phase breaks, most for a hit, the last ship or a boss. A weaker rumble never cuts a stronger one short. The options menu and `--no rumble` switch it off.
+  - Checked end to end with an SDL virtual gamepad driving the real game (title, steering, trigger fire, pause, unplugging); no physical pad was available.

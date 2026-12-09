@@ -103,7 +103,7 @@ The diagram shows only the gameplay and scene families. The other base classes a
 |---|---|---|
 | `Renderer` | `SDL3GPURenderer` | every scene: gameplay code never calls the GPU directly |
 | `PostEffect` | bloom, tonemap, CRT, chromatic aberration, two motion blurs | `PostChain`, which runs any list of effects |
-| `Widget` | `Label`, `Button` → `Choice`, `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, `BossBar`, `PowerLevel`, `Banner` | menus and the HUD, which only call `draw` and `handle` |
+| `Widget` | `Label` → `Hint`, `Button` → `Choice`, `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, `BossBar`, `PowerLevel`, `Banner` | menus and the HUD, which only call `draw` and `handle` |
 | `Audio` | `SDLMixerAudio`, `NullAudio` | scenes, which play sounds by name and do not know whether a sound device exists |
 
 The full diagram is generated from the code by `tools/gen_uml.sh` (pyreverse, Mermaid output in `docs/uml/`).

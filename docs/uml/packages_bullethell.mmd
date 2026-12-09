@@ -44,6 +44,9 @@ classDiagram
   class frame_stats {
   }
   style frame_stats fill:#BBCC33
+  class gamepads {
+  }
+  style gamepads fill:#BBCC33
   class input {
   }
   style input fill:#BBCC33
@@ -316,8 +319,11 @@ classDiagram
   sdl_audio --> paths
   sdl_audio --> sdl
   sounds --> synth
+  events --> gamepads
   events --> input
   events --> sdl
+  gamepads --> input
+  gamepads --> sdl
   input --> sdl
   preferences --> storage
   scores --> storage
@@ -328,6 +334,7 @@ classDiagram
   game --> clock
   game --> events
   game --> frame_stats
+  game --> gamepads
   game --> input
   game --> preferences
   game --> scores
@@ -495,6 +502,7 @@ classDiagram
   effects --> renderer
   game --> clock
   game --> input
+  game --> enemies
   game --> levels
   game --> world
   game --> crt

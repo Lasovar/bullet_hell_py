@@ -17,7 +17,7 @@ Top-down space bullet hell in Python. Voxel-art 3D models on a 2D gameplay plane
 - `./run.sh` / `run.bat`: install uv if missing, then `uv run game`
 - `uv run game`: incremental asset build, then launch (title screen; `--stage NAME` skips it, `--mute` silences audio)
 - `uv run game --dev`: shader and model (`.vox`) hot-reload + dev overlay (F3 overlay, F2 CRT on/off, F4 glitch, F5 bloom on/off)
-- `uv run game --no bloom,blur,aberration,shake,crt`: switch effects off (any subset)
+- `uv run game --no bloom,blur,aberration,shake,crt,rumble`: switch effects off (any subset)
 - `uv run python -m bullethell.tools.placeholders`: regenerate the placeholder `.vox` models
 - `uv run python -m bullethell.tools.export_audio [DIR]`: write the synthesized sounds and songs as WAVs (default `build/audio_preview/`); a file named after one in `assets/audio/` replaces it
 - `uv run game --frames N [--no-vsync] [--size WxH] [--stage stress|warp|stage2|stage3] [--capture out.png]`: benchmark run with a frame-stats summary (muted, no saved options or scores); `--stage stress` is the PLAN §7 reference load (50 turrets, ~5000 bullets, full power autofire, player cannot be hit); `--stage warp` warps between the levels every few seconds (no enemies); `--stage stage2`/`stage3` start the campaign at level 2/3; `--size` sets the window (e.g. 1920x1080); `--capture` saves a frame via GPU readback (screen capture is not permitted on the dev Mac)

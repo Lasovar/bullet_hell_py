@@ -17,14 +17,19 @@ The game renders with Metal on macOS and with Vulkan on Windows and Linux (any G
 
 ### Controls
 
-| Key | Action |
-|---|---|
-| Arrows or WASD | move |
-| Z, J or Space | shoot (hold) |
-| Shift | focus: move slowly, tighter shot, your hitbox glows |
-| Esc or P | pause |
-| Enter or Z | select in menus; Backspace or Esc goes back |
-| Q | quit (from the title, pause or game-over screen) |
+Keyboard or gamepad (Xbox, PlayStation, Switch and most others; plug one in at any time). The hints at the bottom of each screen follow whichever you used last.
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| move | Arrows or WASD | left stick or d-pad |
+| shoot (hold) | Z, J or Space | A / cross, or right trigger |
+| focus: move slowly, tighter shot, your hitbox glows | Shift | X / square, either shoulder, or left trigger |
+| pause (again to resume) | Esc or P | Start |
+| select in menus | Enter or Z | A / cross, or Start |
+| back in menus | Backspace or Esc | B / circle, or Back |
+| quit (title, pause or game-over screen) | Q | the title menu's QUIT |
+
+The stick moves the ship at full speed wherever it points; focus is the slow mode. The gamepad rumbles on hits and big explosions (switch it off under OPTIONS).
 
 ### How it plays
 
@@ -41,11 +46,11 @@ High scores and options are saved per user:
 
 ### Options
 
-The options menu switches effects on and off (bloom, blur, chromatic aberration, screen shake, CRT) and sets the music and sound volume. From the command line (`./run.sh` passes everything on to `uv run game`):
+The options menu switches effects on and off (bloom, blur, chromatic aberration, screen shake, CRT, gamepad rumble) and sets the music and sound volume. From the command line (`./run.sh` passes everything on to `uv run game`):
 
 ```sh
 uv run game --stage stage2        # skip the title, start at level 2 (stage1, stage2, stage3)
-uv run game --no crt,shake        # switch effects off for this run
+uv run game --no crt,shake        # switch effects off for this run (also bloom, blur, aberration, rumble)
 uv run game --mute                # no sound
 uv run game --render-scale 0.5    # render the 3D scene at half resolution (slower GPUs)
 uv run game --size 1920x1080      # initial window size
