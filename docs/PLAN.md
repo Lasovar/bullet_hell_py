@@ -8,15 +8,15 @@ Python sets the CPU budget, so the design pushes everything bulk or visual to Nu
 ## 2. Course requirements (mandatory)
 This is a Python course final project. The following must be visibly present and are checked at the end of every milestone:
 
-- [ ] Object-oriented design throughout (classes with clear responsibilities, encapsulation)
-- [ ] Inheritance hierarchies (at least the ones in §6)
-- [ ] Abstract base classes with polymorphic use (`Renderer`, `PostEffect`, `Scene`, `Pattern`, `Enemy`, `Widget`)
-- [ ] UML class diagram generated from the code (`tools/gen_uml.sh`, Mermaid output, tidied in draw.io)
-- [ ] Short design write-up explaining "objects for logic, arrays for bulk data"
+- [x] Object-oriented design throughout (classes with clear responsibilities, encapsulation)
+- [x] Inheritance hierarchies (at least the ones in §6)
+- [x] Abstract base classes with polymorphic use (`Renderer`, `PostEffect`, `Scene`, `Pattern`, `Enemy`, `Widget`)
+- [x] UML class diagram generated from the code (`tools/gen_uml.sh`, Mermaid output); the tidy-up in draw.io is the author's
+- [x] Short design write-up explaining "objects for logic, arrays for bulk data" (`docs/report/design.md`)
 
 OOP lives in cold paths (dozens of objects, per-frame or rarer). Hot paths are NumPy. These two never conflict.
 
-Status after M7: ABC hierarchies in code are:
+Status after M8: ABC hierarchies in code are:
 - `Renderer` (`SDL3GPURenderer`).
 - `PostEffect` (`WarpBlurEffect`, `HitBlurEffect`, `ChromaticAberrationEffect`, `BloomEffect`, `TonemapEffect`, `CRTEffect`). The renderer runs them only through the base type.
 - `Scene`: `SandboxScene`, `GameScene`, and `MenuScene`, which adds a second level: `TitleScene`, `OptionsScene`, `ScoresScene`, `PauseScene`, `GameOverScene`.
@@ -27,7 +27,7 @@ Status after M7: ABC hierarchies in code are:
 - `Widget`: `Label`, `Button` (then `Choice`), `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, and the HUD's `BossBar`, `PowerLevel`, `Banner`.
 - `Audio` (`SDLMixerAudio`, `NullAudio`). Its `play`/`music`/`set_volume` are template methods around abstract backend primitives.
 
-`tools/gen_uml.sh` generates `docs/uml/*.mmd` (draw.io tidy is still to do). The write-up is still missing (M8); the benchmark evidence so far is in the Decisions log and `tests/bench_pools.py`.
+`tools/gen_uml.sh` generates `docs/uml/*.mmd` (the draw.io tidy is still to do). The write-up is `docs/report/design.md`: the objects/arrays split, the hierarchies (a Mermaid diagram of the main ones), and the evidence: `tests/bench_objects.py` (the same bullet work as objects and as arrays) and `tests/bench_pools.py`. `README.md` covers playing, controls, options, screenshots and the developer commands.
 
 ## 3. Tech stack and decisions
 
@@ -336,3 +336,11 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
   - Bosses have more hit points, since the patterns now let a player sit under them and homing hits twice as hard: WARDEN 1100/1300/1500 (were 700/800/900), FURNACE 1400/1400/1700/2000, LEVIATHAN 1300/1700/1900/2400. With the player bot at power 40, Warden phases take 24–39 s and the fight about 95 s.
   - The HUD shows more than 5 ships as an icon and a count (playtest runs).
   - `World.step` at the reference load is 0.48 ms (0.44 at M7): the homing ranking adds a few operations on the shots x enemies matrix, with no new allocation.
+- 2026-12-09 (M8): Deliverables.
+  - The design write-up (`docs/report/design.md`, for the course) argues the objects/arrays split from `tests/bench_objects.py`. That benchmark does the same per-tick work both ways: moving bullets, culling them, testing them against the hitbox and packing GPU rows.
+    - 5,000 bullets: objects 1.82 ms, arrays 0.15 ms per tick (12x).
+    - 500 shots x 50 enemies, every pair: 2.21 ms against 0.03 ms (71x).
+    - Objects would spend about 4 ms of the 6 ms tick budget on these two jobs alone; the whole array tick is 0.48 ms.
+    - The array side even does more: it writes 12 interpolated columns against 5.
+  - `README.md` with four screenshots (`docs/screenshots/*.jpg`, 1280 wide, about 250 KB each). They were captured by GPU readback with the playtest bot flying.
+  - Cross-platform: Metal and Vulkan (MoltenVK) on the Mac both run and render level 1 alike at 120 Hz. The SDL binaries are pinned for macOS, Linux and Windows on x64 and arm64. Windows (`run.bat`, Vulkan) and Linux were not run: there is no such machine here, and they need a check on real hardware.

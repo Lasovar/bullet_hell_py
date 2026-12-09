@@ -140,6 +140,9 @@ classDiagram
   class styles {
   }
   style styles fill:#AAAA00
+  class turns {
+  }
+  style turns fill:#AAAA00
   class warp {
   }
   style warp fill:#AAAA00
@@ -275,6 +278,9 @@ classDiagram
   class placeholders {
   }
   style placeholders fill:#FFAABB
+  class playtest {
+  }
+  style playtest fill:#FFAABB
   class png {
   }
   style png fill:#FFAABB
@@ -375,6 +381,7 @@ classDiagram
   converge --> pattern
   converge --> pools
   converge --> styles
+  pattern --> clock
   petals --> emitters
   petals --> pattern
   petals --> pools
@@ -410,6 +417,7 @@ classDiagram
   waves --> patterns
   waves --> power
   waves --> styles
+  waves --> turns
   world --> clock
   world --> input
   world --> gameplay
@@ -549,6 +557,13 @@ classDiagram
   placeholders --> bullethell
   placeholders --> paths
   placeholders --> vox
+  playtest --> clock
+  playtest --> input
+  playtest --> bosses
+  playtest --> enemies
+  playtest --> levels
+  playtest --> player
+  playtest --> world
   dev_overlay --> text
   hud --> gameplay
   hud --> power
@@ -569,11 +584,13 @@ classDiagram
   grunt ..> patterns
   grunt ..> world
   turret ..> patterns
+  turret ..> turns
   turret ..> world
   levels ..> world
   pattern ..> emitters
   player ..> playfield
   player ..> world
+  turns ..> emitters
   waves ..> world
   renderer ..> camera
   renderer ..> effect

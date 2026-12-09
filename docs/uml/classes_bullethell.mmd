@@ -118,6 +118,30 @@ classDiagram
     draw(canvas: Canvas, time: float) None
   }
   style BossBar fill:#DDDDDD
+  class Bot {
+    HOME : float
+    HORIZON : int
+    NEAR : float
+    SAFE : float
+    last : int
+    moves
+    offset_x
+    offset_y
+    skill
+    steps
+    target_x : NoneType, float | None
+    ticks : int
+    trapped : bool
+    decide(w: World, inp: BotInput) None
+  }
+  style Bot fill:#FFAABB
+  class BotInput {
+    focus : bool
+    move : tuple
+    is_held(action: Action) bool
+    movement() tuple[float, float]
+  }
+  style BotInput fill:#FFAABB
   class BuildResult {
     built : list[str]
     failed : dict[str, str]
@@ -127,6 +151,7 @@ classDiagram
   }
   style BuildResult fill:#FFAABB
   class BulletPool {
+    HOMING_RANK : float
     HOMING_REACH : float
     KIND_HOMING : int
     KIND_PLAIN : int
@@ -142,6 +167,7 @@ classDiagram
     half_length : ndarray
     instances : ndarray
     kind : ndarray
+    lane : tuple
     lifetime : ndarray
     look : ndarray
     max_targets : int
@@ -154,6 +180,7 @@ classDiagram
     new_speed : ndarray
     prev : ndarray
     radius : ndarray
+    side : ndarray
     spawned : int
     speed : ndarray
     state : ndarray
@@ -766,6 +793,7 @@ classDiagram
   }
   style PauseScene fill:#EE8866
   class Petals {
+    bend : int
     count : int
     curve : float
     interval : int
@@ -976,6 +1004,15 @@ classDiagram
     update_mesh(mesh: MeshHandle, vertices: np.ndarray, indices: np.ndarray)* None
   }
   style Renderer fill:#EEDD88
+  class Report {
+    cleared : bool
+    phases : list[tuple[str, float]]
+    power_at_boss : float | None
+    stretches : dict[str, Stretch]
+    ticks : int
+    merge(other: Report) None
+  }
+  style Report fill:#FFAABB
   class Ring {
     accel : float
     aimed : bool
@@ -1170,6 +1207,13 @@ classDiagram
     spin : tuple[float, float]
   }
   style Shatter fill:#EE8866
+  class Skill {
+    every : int
+    exact : bool
+    margin : float
+    react : int
+  }
+  style Skill fill:#FFAABB
   class Sky {
     galaxy_chance : float
     galaxy_tint : tuple
@@ -1214,6 +1258,7 @@ classDiagram
   class Spiral {
     accel : float
     arms : int
+    bend : int
     counter : BulletStyle | None
     curve : float
     interval : int
@@ -1228,6 +1273,15 @@ classDiagram
     offset(t: int) tuple[float, float]
   }
   style Still fill:#AAAA00
+  class Stretch {
+    aiming : int
+    hits : int
+    peak : int
+    ticks : int
+    trapped : int
+    under : int
+  }
+  style Stretch fill:#FFAABB
   class Task {
     condition : Callable[[], bool] | None
     done : bool
@@ -1286,6 +1340,16 @@ classDiagram
   class ToolsMissingError {
   }
   style ToolsMissingError fill:#FFAABB
+  class Turns {
+    at_once : int
+    firing : list[Anchor]
+    free_at : int
+    gap : int
+    waiting : list[Anchor]
+    done(enemy: Anchor, tick: int) None
+    take(enemy: Anchor, tick: int) bool
+  }
+  style Turns fill:#AAAA00
   class Turret {
     drops : tuple
     enter : int
@@ -1301,6 +1365,7 @@ classDiagram
     rest : int
     spin : float
     start_y : float
+    turns : NoneType
     y
     yaw
     update(world: World) None
@@ -1555,6 +1620,8 @@ classDiagram
   Services --> Preferences : preferences
   Services --> HighScores : scores
   Services --> Settings : settings
+  Turns --> Anchor : firing
+  Turns --> Anchor : waiting
   Scheduler --> Task : tasks
   World --> Task : stage_task
   Phase --> Movement : movement
@@ -1644,3 +1711,4 @@ classDiagram
   GpuContext --o SDL3GPURenderer : ctx
   GameScene --o GameOverScene : game
   BuildResult --o PartialBuildError : result
+  Skill --o Bot : skill
