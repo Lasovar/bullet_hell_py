@@ -14,8 +14,9 @@ E = TypeVar("E", bound="PostEffect")
 SOURCE = "source"
 
 #: Effects the player can switch off (``--no``, the options menu). "shake" is the camera
-#: shake (``render.shake``), the rest name ``PostEffect.option``s.
-EFFECT_OPTIONS = ("bloom", "blur", "aberration", "shake", "crt")
+#: shake (``render.shake``), "rumble" the gamepad's (``core.gamepads``), the rest name
+#: ``PostEffect.option``s.
+EFFECT_OPTIONS = ("bloom", "blur", "aberration", "shake", "crt", "rumble")
 
 
 @dataclass(slots=True)

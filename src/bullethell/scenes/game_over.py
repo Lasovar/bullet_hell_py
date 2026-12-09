@@ -9,11 +9,11 @@ from bullethell.core.input import Action, InputState
 from bullethell.scenes.menus import MenuScene, ScoresScene, to_title
 from bullethell.ui.widget import (
     DANGER,
-    DIM,
     HIGHLIGHT,
     LABEL,
     VALUE,
     Button,
+    Hint,
     Label,
     Menu,
     NameField,
@@ -57,7 +57,11 @@ class GameOverScene(MenuScene):
             Label(f"SCORE {self.score:09d}", y=84, scale=2, color=VALUE),
             Label(f"STAGE {self.stage}", y=104, color=LABEL),
         ]
-        self.hint = Label("ARROWS LETTER    Z NEXT    ENTER DONE", y=214, color=DIM)
+        self.hint = Hint(
+            services.input,
+            "ARROWS LETTER    Z NEXT    ENTER DONE",
+            "D-PAD LETTER    {south} NEXT    START DONE",
+        )
         self._layout()
 
     @property

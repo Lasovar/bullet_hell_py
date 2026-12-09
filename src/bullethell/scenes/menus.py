@@ -13,12 +13,12 @@ from bullethell.render.text import BLOCK
 from bullethell.scenes.backdrop import SkyBackdrop
 from bullethell.scenes.scene import Scene
 from bullethell.ui.widget import (
-    DIM,
     TITLE,
     VALUE,
     Button,
     Canvas,
     Choice,
+    Hint,
     Label,
     Menu,
     ScoreBoard,
@@ -35,6 +35,10 @@ MENU_SOUNDS = {"move": "menu_move", "adjust": "menu_move", "select": "menu_selec
 
 
 def back_pressed(input: InputState) -> bool:  # noqa: A002
+    """Backspace, Esc or X; a gamepad's B or Back. Its Start pauses but also confirms, so in a
+    menu it selects instead."""
+    if input.pressed(Action.CONFIRM):
+        return False
     return any(input.pressed(a) for a in (Action.BACK, Action.PAUSE, Action.BOMB))
 
 
@@ -105,7 +109,7 @@ class TitleScene(MenuScene):
             self.title,
             Label(lambda: f"HI-SCORE {services.scores.best:09d}", y=92, color=VALUE),
             self.menu,
-            Label("ARROWS MOVE    Z / ENTER SELECT", y=214, color=DIM),
+            Hint(services.input, "ARROWS MOVE    Z / ENTER SELECT", "D-PAD MOVE    {south} SELECT"),
         ]
 
     def _start(self) -> None:
@@ -140,7 +144,7 @@ class OptionsScene(MenuScene):
     blocks_update = False  # the title's sky keeps drifting (a paused game stays paused)
     draws_below = True
     NAMES = {"bloom": "BLOOM", "blur": "MOTION BLUR", "aberration": "COLOUR SPLIT",
-             "shake": "SCREEN SHAKE", "crt": "CRT SCREEN"}  # fmt: skip
+             "shake": "SCREEN SHAKE", "crt": "CRT SCREEN", "rumble": "RUMBLE"}  # fmt: skip
 
     def __init__(self, services: Services) -> None:
         super().__init__(services)
@@ -154,7 +158,7 @@ class OptionsScene(MenuScene):
         self.widgets = [
             Label("OPTIONS", y=30, scale=2, color=TITLE),
             self.menu,
-            Label("LEFT / RIGHT CHANGE    ESC BACK", y=214, color=DIM),
+            Hint(services.input, "LEFT / RIGHT CHANGE    ESC BACK", "D-PAD CHANGE    {east} BACK"),
         ]
 
     def _effect_row(self, name: str) -> Choice:
@@ -201,7 +205,7 @@ class ScoresScene(MenuScene):
         self.widgets = [
             Label("HIGH SCORES", y=24, scale=2, color=TITLE),
             ScoreBoard(lambda: services.scores.entries, y=52, highlight=highlight),
-            Label("ENTER / ESC BACK", y=214, color=DIM),
+            Hint(services.input, "ENTER / ESC BACK", "{south} / {east} BACK"),
         ]
 
     def update(self, input: InputState) -> None:  # noqa: A002

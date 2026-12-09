@@ -14,7 +14,7 @@ from bullethell.scenes.game import GameScene
 from bullethell.scenes.game_over import GameOverScene
 from bullethell.scenes.menus import OptionsScene, ScoresScene, TitleScene
 from bullethell.scenes.pause import PauseScene
-from bullethell.ui.widget import Button, Canvas, Choice, Menu, NameField
+from bullethell.ui.widget import Button, Canvas, Choice, Hint, Menu, NameField
 from test_game_scene import FakeRenderer, make_services
 
 IDLE = InputState({})
@@ -211,3 +211,46 @@ def test_a_run_below_the_table_goes_straight_to_the_menu() -> None:
     services.scenes.apply_pending()
     services.scenes.update(press(Action.QUIT))
     assert services.quit_requested
+
+
+def test_hints_follow_the_device_and_name_the_pad_buttons() -> None:
+    state = InputState({1: Action.SHOOT}, {2: (Action.SHOOT,)})
+    hint = Hint(state, "Z SELECT", "{south} SELECT    {east} BACK")
+    assert hint.text() == "Z SELECT"
+    state.pad_button(0, 2, True)
+    assert hint.text() == "A SELECT    B BACK"
+    state.faces = {"south": "CROSS", "east": "CIRCLE", "west": "SQUARE", "north": "TRIANGLE"}
+    assert hint.text() == "CROSS SELECT    CIRCLE BACK"
+    state.key_event(1, True)
+    assert hint.text() == "Z SELECT"
+
+
+def test_every_screen_has_a_hint_for_the_gamepad() -> None:
+    services = make_services(FakeRenderer())
+    title = TitleScene(services)
+    services.scenes.push(title)
+    services.scenes.apply_pending()
+    screens = [title, OptionsScene(services), ScoresScene(services), PauseScene(services)]
+    for screen in screens:
+        hints = [w for w in screen.widgets if isinstance(w, Hint)]
+        assert len(hints) == 1 and "{" not in hints[0].pad.format(**services.input.faces)
+
+
+def test_a_gamepad_start_pauses_resumes_and_selects_but_never_backs_out() -> None:
+    services, _ = started(lambda s: GameScene(s, "stage1"))
+    scenes = services.scenes
+    game = scenes.top
+    start = press(Action.PAUSE, Action.CONFIRM)  # what a pad's Start sends
+    scenes.update(start)
+    assert isinstance(scenes.top, PauseScene)
+    scenes.update(press(Action.PAUSE, Action.CONFIRM))
+    assert scenes.top is game  # Start again resumes
+    scenes.update(press(Action.PAUSE, Action.CONFIRM))
+    scenes.update(press(Action.DOWN))  # OPTIONS
+    scenes.update(press(Action.SHOOT))
+    options = scenes.top
+    assert isinstance(options, OptionsScene)
+    scenes.update(press(Action.PAUSE, Action.CONFIRM))  # selects the row: not back
+    assert scenes.top is options
+    scenes.update(press(Action.BOMB))  # B goes back
+    assert isinstance(scenes.top, PauseScene)

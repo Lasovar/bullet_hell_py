@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
-from bullethell.core.input import Action
+from bullethell.core.input import GAMEPAD, Action
 from bullethell.core.scores import NAME_LENGTH, NAME_LETTERS
 from bullethell.render.text import ARROW, BAR_PARTS, BLOCK, GLYPH_PX, UI_LINES, ui_pixel
 
@@ -134,6 +134,21 @@ class Label(Widget):
         text = self.text() if callable(self.text) else self.text
         x = canvas.x(self.x, self.dx)
         canvas.text(text, x, self.y, scale=self.scale, color=self.color, align=self.align)
+
+
+class Hint(Label):
+    """The controls line at the bottom of a screen, for the device used last: ``keys``, or
+    ``pad`` with ``{south}``, ``{east}``, ``{west}`` and ``{north}`` naming that gamepad's face
+    buttons (A/B/X/Y, CROSS/CIRCLE/...)."""
+
+    def __init__(self, input: InputState, keys: str, pad: str, y: float = 214.0) -> None:  # noqa: A002
+        super().__init__(self._text, y=y, color=DIM)
+        self.input, self.keys, self.pad = input, keys, pad
+
+    def _text(self) -> str:
+        if self.input.device == GAMEPAD:
+            return self.pad.format(**self.input.faces)
+        return self.keys
 
 
 class Button(Widget):

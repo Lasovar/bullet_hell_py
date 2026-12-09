@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from bullethell.core.input import Action, InputState
 from bullethell.scenes.menus import MenuScene, OptionsScene, to_title
-from bullethell.ui.widget import DIM, TITLE, Button, Label, Menu
+from bullethell.ui.widget import TITLE, Button, Hint, Label, Menu
 
 if TYPE_CHECKING:
     from bullethell.game import Services
@@ -30,7 +30,7 @@ class PauseScene(MenuScene):
         self.widgets = [
             Label("PAUSED", y=62, scale=4, color=TITLE),
             self.menu,
-            Label("ESC RESUME    Q QUIT GAME", y=214, color=DIM),
+            Hint(services.input, "ESC RESUME    Q QUIT GAME", "START / {east} RESUME"),
         ]
 
     def enter(self) -> None:
@@ -48,4 +48,8 @@ class PauseScene(MenuScene):
         if self.is_top and input.pressed(Action.QUIT):
             self.services.quit_requested = True
             return
-        super().update(input)  # Esc (or X) resumes: MenuScene.on_back pops this overlay
+        if self.is_top and input.pressed(Action.PAUSE):  # Esc, or a gamepad's Start, again
+            self.services.audio.play("menu_back")
+            self.services.scenes.pop()
+            return
+        super().update(input)  # X, Backspace, B resume too: MenuScene.on_back pops this overlay

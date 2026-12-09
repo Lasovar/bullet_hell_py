@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from bullethell.core.clock import TICK_DT
 from bullethell.core.input import Action, InputState
+from bullethell.gameplay.enemies import Boss
 from bullethell.gameplay.levels import LEVELS, STAGES
 from bullethell.gameplay.world import World
 from bullethell.render.post.crt import CRTEffect
@@ -34,6 +35,13 @@ DEATH_PUNCH = 2.5
 BREAK_PUNCH = 2.0  # a boss phase broken
 WARP_RUMBLE = 0.35  # trauma held at full warp
 BIG_KILL = 500  # points: enemies worth this much go out with the big explosion
+#: Gamepad rumble (heavy motor, light motor, ms) for a tick's events; the strongest one plays.
+KILL_RUMBLE = (0.0, 0.3, 70)  # a light buzz
+BIG_KILL_RUMBLE = (0.45, 0.35, 200)
+BREAK_RUMBLE = (0.7, 0.5, 350)  # a boss phase broken
+BOSS_RUMBLE = (1.0, 0.6, 600)  # a boss destroyed
+HIT_RUMBLE = (0.75, 1.0, 350)
+DEATH_RUMBLE = (1.0, 1.0, 700)  # the last ship
 
 
 class GameScene(Scene):
@@ -68,6 +76,7 @@ class GameScene(Scene):
         world.step(input)
         self.best = max(self.best, world.score)
         self._react(world)
+        self._rumble(world)
         self._sound(world)
         if world.game_over and not self._game_over_shown:
             self._game_over_shown = True
@@ -92,6 +101,21 @@ class GameScene(Scene):
             shake.punch(HIT_PUNCH if alive else DEATH_PUNCH, now)
             self._hit_tick = world.tick
             self._glitch()
+
+    def _rumble(self, world: World) -> None:
+        """The gamepad's answer to this tick's events (if there is one, and rumble is on)."""
+        pads, events = self.services.gamepads, world.events
+        if pads is None or "rumble" in self.services.settings.effects_off:
+            return
+        if events.player_hit:
+            pads.rumble(*(HIT_RUMBLE if world.player.alive else DEATH_RUMBLE))
+        elif any(isinstance(e, Boss) for e in events.destroyed):
+            pads.rumble(*BOSS_RUMBLE)
+        elif events.boss_break:
+            pads.rumble(*BREAK_RUMBLE)
+        elif events.destroyed:
+            big = max(e.points for e in events.destroyed) >= BIG_KILL
+            pads.rumble(*(BIG_KILL_RUMBLE if big else KILL_RUMBLE))
 
     def _glitch(self) -> None:
         try:
