@@ -99,3 +99,7 @@ Only shader authors need the Vulkan SDK (DXC and SPIRV-Cross); players never bui
 - 8x8 bitmap font: font8x8 (public domain).
 - Sound effects and music are synthesized in code with NumPy, as placeholders. A `.wav` or `.ogg` with the same name in `assets/audio/` replaces any of them.
 - Built on SDL 3, PySDL3 and NumPy.
+
+## Note
+
+This project was AI-generated: the code, shaders, documentation and placeholder assets were written by an AI coding assistant, under the author's direction and playtesting.
