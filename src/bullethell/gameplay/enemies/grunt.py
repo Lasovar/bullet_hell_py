@@ -21,7 +21,7 @@ class Grunt(Enemy):
     last)."""
 
     mesh = "grunt"
-    max_hp = 4.0
+    max_hp = 2.0
     radius = 1.6
     points = 100
     BANK = 18.0  # roll per radian of heading change per tick

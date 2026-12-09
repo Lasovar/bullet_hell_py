@@ -35,6 +35,12 @@ def test_power_levels() -> None:
         assert v.homing_x.size == v.homing_angle.size and v.x.dtype == np.float32
 
 
+def test_one_starting_volley_destroys_a_grunt() -> None:
+    first = P.VOLLEYS[0]
+    assert len(first.x) * PLAYER_SHOT.damage >= Grunt.max_hp
+    assert len(first.focus_x) * PLAYER_SHOT.damage >= Grunt.max_hp
+
+
 def test_items_pop_up_fall_and_leave_at_the_bottom() -> None:
     pool = ItemPool(8, BOUNDS)
     assert pool.spawn(0.0, 0.0, POWER, np.array([0.0], np.float32), np.array([10.0], np.float32))
