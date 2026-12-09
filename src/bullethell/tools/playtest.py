@@ -3,7 +3,8 @@
     uv run python -m bullethell.tools.playtest [--level 1] [--seeds 3] [--power P] [--boss]
 
 The bot looks ahead ``Bot.HORIZON`` ticks. For each of 17 inputs (8 directions at full and at
-focus speed, or still) it predicts the path of its hitbox and of every bullet near it (the
+focus speed, or still) it predicts the path of its hitbox (the ship's momentum included) and of
+every bullet near it (the
 pool's own motion rules, scheduled changes included) and takes the input with the most room,
 preferring to sit under its target, and to fly up and collect items between waves. It is no
 expert, but a hit it takes means no steady input would have kept it safe for the next moment:
@@ -30,7 +31,7 @@ from bullethell.core.input import Action
 from bullethell.gameplay.bosses import boss_fight, furnace, leviathan, warden
 from bullethell.gameplay.enemies import Turret
 from bullethell.gameplay.levels import LEVELS
-from bullethell.gameplay.player import Player
+from bullethell.gameplay.player import Player, steer
 from bullethell.gameplay.world import World
 
 BOSSES = (warden, furnace, leviathan)
@@ -85,12 +86,30 @@ class Bot:
         self.moves = moves
         speed = np.array([Player.FOCUS_SPEED if f else Player.SPEED for *_, f in moves])
         self.steps = np.arange(1, self.HORIZON + 1) * TICK_DT
-        self.offset_x = np.array([m[0] for m in moves])[:, None] * speed[:, None] * self.steps
-        self.offset_y = np.array([m[1] for m in moves])[:, None] * speed[:, None] * self.steps
+        self.goal_x = np.array([m[0] for m in moves]) * speed  # velocity each input asks for
+        self.goal_y = np.array([m[1] for m in moves]) * speed
         self.last = 0
         self.ticks = 0
         self.trapped = False  # no input was safe over the horizon at the last decision
         self.target_x: float | None = None  # x of the enemy it wants to sit under
+
+    def _paths(self, w: World) -> tuple[np.ndarray, np.ndarray]:
+        """Where the ship would be over the horizon (inputs, HORIZON) holding each input:
+        stepped as ``Player.update`` moves it, from its current velocity (momentum)."""
+        p, f = w.player, w.field
+        bx, by = f.half_width - p.BODY, f.half_height - p.BODY
+        up, down = p.rates()
+        n = len(self.moves)
+        x, y = np.full(n, p.x), np.full(n, p.y)
+        vx, vy = np.full(n, p.vx), np.full(n, p.vy)
+        px, py = np.empty((n, self.HORIZON)), np.empty((n, self.HORIZON))
+        for j in range(self.HORIZON):
+            vx, vy = steer(vx, vy, self.goal_x, self.goal_y, up, down)
+            nx, ny = x + vx * TICK_DT, y + vy * TICK_DT
+            x, y = np.clip(nx, -bx, bx), np.clip(ny, -by, by)
+            vx, vy = np.where(x != nx, 0.0, vx), np.where(y != ny, 0.0, vy)
+            px[:, j], py[:, j] = x, y
+        return px, py
 
     def _predict(self, w: World) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Positions (HORIZON, k) of the bullets near the ship over the horizon, and radii."""
@@ -151,10 +170,8 @@ class Bot:
         self.ticks += 1
         if (self.ticks - 1) % self.skill.every:
             return  # still on the last decision
-        p, f = w.player, w.field
-        bx, by = f.half_width - p.BODY, f.half_height - p.BODY
-        px = np.clip(p.x + self.offset_x, -bx, bx)
-        py = np.clip(p.y + self.offset_y, -by, by)
+        p = w.player
+        px, py = self._paths(w)
         xs, ys, radius = self._predict(w)
         if xs.shape[1]:
             dx = px[:, :, None] - xs[None]

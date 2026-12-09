@@ -1,9 +1,12 @@
-"""The player ship: movement, focus mode, shooting, lives and respawn invulnerability."""
+"""The player ship: movement (with momentum), focus mode, shooting, lives and respawn
+invulnerability."""
 
 from __future__ import annotations
 
 import math
 from typing import TYPE_CHECKING
+
+import numpy as np
 
 from bullethell.core.clock import TICK_DT
 from bullethell.core.input import Action, InputState
@@ -16,8 +19,41 @@ if TYPE_CHECKING:
     from bullethell.gameplay.world import World
 
 
+Speed = float | np.ndarray
+
+
+def steer(
+    vx: Speed, vy: Speed, gx: Speed, gy: Speed, up: float, down: float
+) -> tuple[Speed, Speed]:
+    """The velocity one tick on: ``(vx, vy)`` moved towards the goal velocity ``(gx, gy)``.
+
+    Along the goal's direction it gains at most ``up`` speed in the tick (or loses up to
+    ``down`` while still moving the other way, or faster than the goal); the motion across it
+    dies away by up to ``down``. So speeding up takes the acceleration time, and stopping,
+    braking to turn back and the sideways drift of a turn take the deceleration time.
+
+    Works on floats and on NumPy arrays alike (the playtest bot steps all its inputs at once);
+    an infinite ``up``/``down`` reaches the goal at once."""
+    s = np.hypot(gx, gy)
+    inv = 1.0 / np.maximum(s, 1e-9)
+    ux, uy = gx * inv, gy * inv  # direction of the goal (0, 0 when there is none)
+    along = vx * ux + vy * uy
+    ax, ay = vx - along * ux, vy - along * uy  # the motion across it
+    across = np.hypot(ax, ay)
+    keep = np.maximum(across - down, 0.0) / np.maximum(across, 1e-9)
+    along = np.where(
+        along < 0.0,
+        np.minimum(along + down, 0.0),
+        np.where(along < s, np.minimum(along + up, s), np.maximum(along - down, s)),
+    )
+    return along * ux + ax * keep, along * uy + ay * keep
+
+
 class Player:
     SPEED, FOCUS_SPEED = 59.0, 20.0  # world units per second
+    #: Momentum: seconds from standing still to full speed, and from full speed to a stop
+    #: (0 = instant). Focused speed, being lower, is reached and lost sooner.
+    ACCEL_TIME, DECEL_TIME = 0.15, 0.10
     #: Pose that shows where the ship is going: bank (roll) and nose lean (yaw) for sideways,
     #: nose down flying forward / up flying back (pitch). Eased so it reads as momentum.
     BANK, LEAN, PITCH = 0.6, 0.16, 0.3
@@ -37,6 +73,7 @@ class Player:
         self.field = field
         self.spawn_point = (0.0, -field.half_height * 0.7)
         self.x, self.y = self.spawn_point
+        self.vx = self.vy = 0.0  # world units per second
         self.roll = self.pitch = self.lean = 0.0
         self.thrust = 0.5  # 0 braking (flying back), 0.5 cruising, 1 full ahead: engine flames
         self.prev = self._state()
@@ -70,19 +107,31 @@ class Player:
         if warping:  # hands off: glide back to the spawn point, engines at full
             dx, dy = self._glide_home()
             self.focused = False
+            top = self.SPEED
+            self.vx, self.vy = dx * top, dy * top  # no momentum: the glide is eased already
         else:
             dx, dy = input.movement()
             self.focused = input.is_held(Action.FOCUS)
-        speed = (self.FOCUS_SPEED if self.focused else self.SPEED) * TICK_DT
+            top = self.FOCUS_SPEED if self.focused else self.SPEED
+            up, down = self.rates()
+            vx, vy = steer(self.vx, self.vy, dx * top, dy * top, up, down)
+            self.vx, self.vy = float(vx), float(vy)
         bx = self.field.half_width - self.BODY
         by = self.field.half_height - self.BODY
-        self.x = min(max(self.x + dx * speed, -bx), bx)
-        self.y = min(max(self.y + dy * speed, -by), by)
+        x, y = self.x + self.vx * TICK_DT, self.y + self.vy * TICK_DT
+        self.x, self.y = min(max(x, -bx), bx), min(max(y, -by), by)
+        if self.x != x:
+            self.vx = 0.0  # stopped by the edge: pulls away without first braking
+        if self.y != y:
+            self.vy = 0.0
+        # The pose follows the motion (fraction of the top speed), eased so it reads as weight.
+        mx = min(max(self.vx / top, -1.0), 1.0)
+        my = min(max(self.vy / top, -1.0), 1.0)
         ease = self.EASE
-        self.roll += (dx * self.BANK - self.roll) * ease
-        self.lean += (-dx * self.LEAN - self.lean) * ease  # nose turns into the sideways motion
-        self.pitch += (-dy * self.PITCH - self.pitch) * ease
-        self.thrust += ((1.0 if warping else 0.5 + 0.5 * dy) - self.thrust) * ease
+        self.roll += (mx * self.BANK - self.roll) * ease
+        self.lean += (-mx * self.LEAN - self.lean) * ease  # nose turns into the sideways motion
+        self.pitch += (-my * self.PITCH - self.pitch) * ease
+        self.thrust += ((1.0 if warping else 0.5 + 0.5 * my) - self.thrust) * ease
 
         self.firing = not warping and (self.autofire or input.is_held(Action.SHOOT))
         if self._cooldown:
@@ -91,6 +140,13 @@ class Player:
             self._fire(world)
             self._cooldown = self.FIRE_EVERY
             world.events.fired = True
+
+    def rates(self) -> tuple[float, float]:
+        """Most speed (units/s) gained and lost in one tick: ``SPEED`` over ``ACCEL_TIME`` and
+        ``DECEL_TIME`` (infinite for a time of 0)."""
+        up = self.SPEED * TICK_DT / self.ACCEL_TIME if self.ACCEL_TIME > 0 else math.inf
+        down = self.SPEED * TICK_DT / self.DECEL_TIME if self.DECEL_TIME > 0 else math.inf
+        return up, down
 
     def _fire(self, world: World) -> None:
         """One volley at the current shot level (``power.VOLLEYS``): straight shots, a tight
@@ -128,6 +184,7 @@ class Player:
         self.lives -= 1
         if self.alive:
             self.x, self.y = self.spawn_point
+            self.vx = self.vy = 0.0
             self.roll = self.pitch = self.lean = 0.0
             self.thrust = 0.5
             self.prev = self._state()

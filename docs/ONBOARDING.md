@@ -207,7 +207,7 @@ The `Emitter` fires from an anchor (an enemy, or a fixed `Point`) with vectorize
 Destroyed enemies get score, item drops, a voxel shatter, sparks, sound, shake and rumble automatically, from `world.events`. An enemy class does nothing for that.
 
 ### 5.6 Player, power and items
-- [`player.py`](../src/bullethell/gameplay/player.py): speed 59 units/s, focus 20; hitbox radius 0.5, 1.1 units behind the ship's centre (the glowing core shows it); graze radius 2.0; fires every 4 ticks. A hit costs a ship, clears every bullet and gives 2.5 s of invulnerability.
+- [`player.py`](../src/bullethell/gameplay/player.py): speed 59 units/s, focus 20, with momentum: 0.15 s from standing still to full speed, 0.10 s from full speed to a stop (`ACCEL_TIME`, `DECEL_TIME`; 0 makes it instant; `steer()` does the maths, and the playtest bot uses it to predict its own path); hitbox radius 0.5, 1.1 units behind the ship's centre (the glowing core shows it); graze radius 2.0; fires every 4 ticks. A hit costs a ship, clears every bullet and gives 2.5 s of invulnerability.
 - [`power.py`](../src/bullethell/gameplay/power.py): power 0–80 with shot levels at 8, 24, 48 and 80: more streams, then homing shots. Homing shots go first for enemies outside the main shot's column on their own side, then the other side, then the one in front.
 - [`items.py`](../src/bullethell/gameplay/items.py): `ItemPool`, another array pool. Items pop up, settle, fall; within 6 units, or while the ship is in the top third of the field, they fly to it.
 
@@ -515,7 +515,7 @@ Hand the factory to `boss_fight(w, factory)` at the end of a level script. Measu
 ### 8.10 Where the balance numbers live
 | What | Where |
 |---|---|
-| Ship speed, hitbox, graze, fire rate | `gameplay/player.py` |
+| Ship speed, momentum (`ACCEL_TIME`, `DECEL_TIME`), hitbox, graze, fire rate | `gameplay/player.py` |
 | Shot levels, damage, homing | `gameplay/power.py` |
 | Enemy hit points, hitbox, points, drops | the class attributes in `gameplay/enemies/` |
 | Boss phases | `gameplay/bosses.py` |

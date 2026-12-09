@@ -360,3 +360,9 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
   - The controls line on every screen (`Hint`) follows the device used last and names the pad's own face buttons (A/B, CROSS/CIRCLE), from SDL's button labels.
   - Rumble on the pad in use: a light buzz per kill, more for big kills and phase breaks, most for a hit, the last ship or a boss. A weaker rumble never cuts a stronger one short. The options menu and `--no rumble` switch it off.
   - Checked end to end with an SDL virtual gamepad driving the real game (title, steering, trigger fire, pause, unplugging); no physical pad was available.
+- 2026-12-09 (M8, user playtest: "too fast, hard to dodge"): The ship has momentum. It takes `Player.ACCEL_TIME` (0.15 s, 9 ticks) to reach full speed from standing still and `DECEL_TIME` (0.10 s, 6 ticks) to stop from it; a time of 0 makes that direction instant, as before.
+  - `steer()` moves the velocity towards the one the input asks for. Along that direction it gains at the acceleration rate; braking (including before turning back), the old motion of a turn and slowing from full to focus speed use the deceleration rate. The rates are full speed over those times, so focus speed (lower) is reached and lost sooner, which keeps focus precise: 4 ticks to reach it, 3 to stop.
+  - A tap moves the ship less than before (one tick: 0.11 units, was 0.98); from full speed it slides about 2.5 units to a stop.
+  - The field's edge stops the ship dead, so it pulls away at once. A hit stops it. The warp's glide home sets the speed directly (it eases in on its own).
+  - The bank, lean, pitch and engine flames follow the velocity, not the input, so they show the ship speeding up and slowing down.
+  - The playtest bot predicts its own path with the same `steer()`, from its current velocity. Player and novice bots, 3 seeds per level: still no hits on any level.
