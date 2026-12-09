@@ -344,3 +344,12 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
     - The array side even does more: it writes 12 interpolated columns against 5.
   - `README.md` with four screenshots (`docs/screenshots/*.jpg`, 1280 wide, about 250 KB each). They were captured by GPU readback with the playtest bot flying.
   - Cross-platform: Metal and Vulkan (MoltenVK) on the Mac both run and render level 1 alike at 120 Hz. The SDL binaries are pinned for macOS, Linux and Windows on x64 and arm64. Windows (`run.bat`, Vulkan) and Linux were not run: there is no such machine here, and they need a check on real hardware.
+- 2026-12-09 (M8, user playtest 2): Zoomed out again, the same way as at M4, so the screen holds more and bullets can be read before they arrive.
+  - The field grew 1.4x to 143 x 92 world units (view (-102.2, -53.2, 102.2, 68.6)). Ships, bullets and bullet speeds keep their world sizes, so on screen everything is 71% the size and bullets take 1.4x longer to cross the screen. Level layouts are fractions of the field, so they spread out with it.
+  - Ship speed, shot speed and homing speed grew with the field (59, 168 and 119 units/s), so the ship still crosses the screen as fast. Focus is 20 units/s (was 17): gaps between bullets keep their world size, so threading them stays as precise.
+  - The sky's planes, star cells, galaxies, nebula feature size and the cruise speed (16.8 units/s) grew with the camera distance (126 → 176), so the sky looks the same. So did the screen shake and the field's border dots.
+  - The homing ranking's step is 1e6 (was 1e5): it must exceed any squared distance on the screen.
+  - The stress stage's turrets rest 60 ticks (was 42), so the reference load stays at about 5200 bullets: `World.step` 0.46 ms, instance rows 0.22 ms, render CPU 0.33 ms per frame.
+  - Grunts have 2 hit points (were 4): one volley of the starting shot destroys one.
+  - A boss phase can fire `under` patterns: each repeats on its own for the whole phase, beside the phase's rotation. The Warden's NEEDLE WEAVE adds slow violet rings under its swaying stream (16 orbs at 10 units/s, a pair every 75 ticks).
+  - Player and novice bots, 3 seeds per level: no hits on any level. NEEDLE WEAVE takes 47–51 s (was 38).

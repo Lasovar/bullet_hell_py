@@ -30,13 +30,13 @@ Median time per tick, measured on an Apple M5 Pro with Python 3.13.15 and NumPy 
 | Work per tick | Objects | Arrays | Faster by |
 |---|---:|---:|---:|
 | 1,000 bullets | 0.35 ms | 0.05 ms | 7x |
-| 5,000 bullets | 1.82 ms | 0.15 ms | 12x |
-| 20,000 bullets | 6.05 ms | 0.56 ms | 11x |
-| 500 shots x 50 enemies, every pair | 2.21 ms | 0.03 ms | 71x |
+| 5,000 bullets | 1.81 ms | 0.16 ms | 12x |
+| 20,000 bullets | 6.72 ms | 0.57 ms | 12x |
+| 500 shots x 50 enemies, every pair | 2.19 ms | 0.03 ms | 71x |
 
 The array version also does more than the object version: it writes 12 interpolated columns per bullet, where the object version packs only 5.
 
-With objects, these two jobs alone take about 4 ms of the 6 ms budget at the reference load. Nothing else would fit: patterns, scheduled bullet changes, grazes, homing shots, items, enemies. With arrays the whole gameplay tick takes 0.48 ms at that load (`tests/bench_pools.py`: 5,462 enemy bullets, 500 shots, 50 enemies; p99 0.65 ms).
+With objects, these two jobs alone take about 4 ms of the 6 ms budget at the reference load. Nothing else would fit: patterns, scheduled bullet changes, grazes, homing shots, items, enemies. With arrays the whole gameplay tick takes 0.46 ms at that load (`tests/bench_pools.py`: 5,204 enemy bullets, 500 shots, 50 enemies; p99 0.69 ms).
 
 A second reason not to use objects: the GPU wants bullets as one contiguous float32 array. With objects, every frame would rebuild that array from thousands of attributes (the `np.array([...])` line in the benchmark). With arrays, the pool is already in that form: `BulletPool.write_instances` gathers the live bullets with `np.take` into an array the renderer uploads in one copy.
 
@@ -144,10 +144,10 @@ All figures are from an M5 Pro (macOS, Metal), using the commands named.
 
 | What | Result | Command |
 |---|---|---|
-| Gameplay tick at the reference load | 0.48 ms average, 0.65 ms p99 (budget 6 ms) | `uv run python tests/bench_pools.py` |
+| Gameplay tick at the reference load | 0.46 ms average, 0.69 ms p99 (budget 6 ms) | `uv run python tests/bench_pools.py` |
 | Building the bullet instance rows | 0.22 ms per frame | same |
 | Objects vs arrays | 7–71x (section 2) | `uv run python tests/bench_objects.py` |
-| Stress stage at 3456 x 2112, uncapped | CPU per frame 0.40 ms (render 0.34 ms); about 250 fps | `uv run game --frames 1200 --no-vsync --stage stress --size 1728x1056` |
+| Stress stage at 3456 x 2112, uncapped | CPU per frame 0.39 ms (render 0.33 ms); about 250 fps | `uv run game --frames 1200 --no-vsync --stage stress --size 1728x1056` |
 | Particles, 17,000 alive | update 0.024 ms, spawning 0.074 ms per tick | `tests/bench_pools.py` |
 
 At the stress load, the CPU work is a small fraction of the frame. The rest of each frame is the GPU and the display's own pacing.
