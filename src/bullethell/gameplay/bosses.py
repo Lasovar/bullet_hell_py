@@ -62,6 +62,7 @@ def warden(w: World) -> Boss:
                       interval=6, mirror=False),
                  AimedBurst(count=3, spread=0.5, speed=16.0, rows=2, bursts=2, interval=24)),
                 Patrol(20.0, 3.0, 600),
+                under=(Ring(count=16, speed=10.0, bursts=2, interval=45, style=VIOLET_ORB),),
             ),
             Phase(
                 "CROWN OF THORNS",

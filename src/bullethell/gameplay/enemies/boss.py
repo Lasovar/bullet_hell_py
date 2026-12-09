@@ -73,6 +73,8 @@ class Phase:
     movement: Movement = field(default_factory=Hover)
     rest: int = 30  # ticks between patterns
     bonus: int = 5000  # points for breaking it
+    #: Fired over and over for the whole phase, each on its own, underneath ``patterns``.
+    under: tuple[Pattern, ...] = ()
 
 
 class Boss(Enemy):
@@ -174,14 +176,16 @@ class Boss(Enemy):
     def _start_phase(self, world: World) -> None:
         self.state, self.timer = "fight", 0
         self.hp = self.phase.hp
-        world.run(self._fire(world.emitter(self)), owner=self)
+        world.run(self._fire(world.emitter(self), self.phase.patterns), owner=self)
+        for pattern in self.phase.under:
+            world.run(self._fire(world.emitter(self), (pattern,)), owner=self)
 
-    def _fire(self, e: Emitter) -> Script:
-        phase = self.phase
+    def _fire(self, e: Emitter, patterns: tuple[Pattern, ...]) -> Script:
+        rest = self.phase.rest
         while True:
-            for pattern in phase.patterns:
+            for pattern in patterns:
                 yield from pattern.run(e)
-                yield wait(phase.rest)
+                yield wait(rest)
 
     def _break(self, world: World) -> None:
         world.scheduler.cancel_owned(self)  # this phase's patterns and their children

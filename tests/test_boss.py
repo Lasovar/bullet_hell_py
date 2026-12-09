@@ -66,6 +66,34 @@ def test_a_boss_enters_untouchable_then_fights_its_phases_in_turn() -> None:
     assert boss.phases_left == 0 and world.boss is boss
 
 
+def step_until_fired(world: World, limit: int = 300) -> int:
+    """Steps until the enemy bullet count changes; returns the new count."""
+    count = world.bullets.count
+    for _ in range(limit):
+        world.step(IDLE)
+        if world.bullets.count != count:
+            return world.bullets.count
+    raise AssertionError("nothing fired")
+
+
+def test_under_patterns_fire_alongside_the_phase_until_it_breaks() -> None:
+    world = World(1)
+    ring, under = Ring(count=8, bursts=1), Ring(count=5, bursts=1)
+    phases = (
+        Phase("ONE", 10.0, (ring,), Still(), rest=5, under=(under,)),
+        Phase("TWO", 20.0, (ring,), Still(), rest=5),
+    )
+    boss = world.spawn(Boss("TEST", phases, (0.0, 10.0), start_y=world.field.entry_y))
+    world.player.immortal = True
+    assert step_until_fired(world) == 8 + 5  # both start with the phase
+    assert step_until_fired(world) == 2 * (8 + 5)  # and repeat, each on its own loop
+    assert not boss.hit(10.0)
+    world.step(IDLE)
+    assert boss.state == "break" and world.bullets.count == 0
+    assert step_until_fired(world) == 8  # phase two has no under pattern: it stopped
+    assert boss.phase.name == "TWO"
+
+
 def test_the_last_phase_destroys_the_boss_and_it_drops_its_items() -> None:
     world = World(1)
     boss = fight(world)
