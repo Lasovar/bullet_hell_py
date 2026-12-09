@@ -35,7 +35,7 @@ class ItemPool(Pool):
     GRAVITY = 32.0  # units/s², down the screen
     FALL = 9.0  # top falling speed, units/s
     MAGNET = 6.0  # items this close fly to the ship
-    ATTRACT = 50.0  # ... at this speed
+    ATTRACT = 70.0  # ... at this speed (faster than the ship, so they always catch it)
     COLLECT = 2.2  # and are collected this close
     WOBBLE, WOBBLE_HZ = 0.35, 0.8  # radians, turns/s: a gentle rock (the mark stays readable)
     SETTLE = 20  # ticks after spawning before an item can be attracted or collected
