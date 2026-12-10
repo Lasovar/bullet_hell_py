@@ -17,7 +17,7 @@ Other documents, and when to read them:
 
 ## 1. The project in one page
 
-A top-down space shooter of the bullet-hell kind, in Python 3.13. Ships are voxel models drawn as real 3D meshes under a tilted camera; gameplay happens on a flat 2D plane. A procedural sky scrolls underneath, and the picture goes through a chain of GPU post effects ending in a CRT emulation. Three levels, each ending with a boss fought in phases; a power-up system; menus, high scores, options, sound, music and gamepad support.
+A top-down space shooter of the bullet-hell kind, in Python 3.13+. Ships are voxel models drawn as real 3D meshes under a tilted camera; gameplay happens on a flat 2D plane. A procedural sky scrolls underneath, and the picture goes through a chain of GPU post effects ending in a CRT emulation. Three levels, each ending with a boss fought in phases; a power-up system; menus, high scores, options, sound, music and gamepad support.
 
 Size: about 11,500 lines of Python in 100 modules, 21 shaders, 190 tests.
 

@@ -33,7 +33,7 @@ Status after M8: ABC hierarchies in code are:
 
 | Area | Decision | Why |
 |---|---|---|
-| Env/packaging | uv, `pyproject.toml`, `uv.lock`, Python 3.13 pinned in `.python-version` | One command; uv downloads Python itself |
+| Env/packaging | uv, `pyproject.toml`, `uv.lock`, Python 3.13 or newer (`.python-version` and `requires-python` say `>=3.13`) | One command; uv downloads Python itself |
 | Platform layer | PySDL3 0.9.12b1 (pinned) + SDL 3.4.16 binaries from PySDL3-Build v3.4.16, fetched once into `.sdl3-bin/` by `render/sdl3/sdl.py` (SHA-256 checked; SDL3, image, mixer only) | ctypes wrapper for Win/Mac/Linux x64+arm64. Its own downloader is unpinned and its macOS SDL_ttf needs Homebrew, so we pin and filter the binaries (M0) |
 | GPU API | SDL GPU, **Vulkan + Metal only** | No DXC/DXIL dependency. Windows uses Vulkan |
 | Shader source | HLSL → DXC → `.spv`; SPIRV-Cross → `.msl` + reflection `.json` | Write once. PySDL3 ships no shadercross; DXC + SPIRV-Cross come with the LunarG Vulkan SDK (dev-only, outputs committed) |
@@ -366,3 +366,4 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
   - The field's edge stops the ship dead, so it pulls away at once. A hit stops it. The warp's glide home sets the speed directly (it eases in on its own).
   - The bank, lean, pitch and engine flames follow the velocity, not the input, so they show the ship speeding up and slowing down.
   - The playtest bot predicts its own path with the same `steer()`, from its current velocity. Player and novice bots, 3 seeds per level: still no hits on any level.
+- 2026-12-10 (M8, Linux test): Python is no longer pinned to 3.13. `requires-python` and `.python-version` say `>=3.13`, so uv uses any installed 3.13+ (Fedora's RPM uv ships with `python-downloads = "manual"` and only had 3.14, so the exact pin failed). Checked on Fedora with Python 3.14: tests pass, the stress stage holds 180 fps on Vulkan.

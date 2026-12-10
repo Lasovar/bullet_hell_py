@@ -11,7 +11,7 @@ A top-down space shooter of the "bullet hell" kind, written in Python. Fly throu
 run.bat           # Windows
 ```
 
-That is the only step. The script installs [uv](https://docs.astral.sh/uv/) if it is missing, and uv fetches Python 3.13 and the dependencies. The pinned SDL libraries download on the first start, so the first run needs internet. The compiled shaders and models are in the repository, so nothing needs to be built.
+That is the only step. The script installs [uv](https://docs.astral.sh/uv/) if it is missing, and uv fetches the dependencies. It uses any installed Python 3.13 or newer, and downloads one if none is installed (unless your uv is set not to download Python, as the Fedora package is; then install `python3.13` or newer yourself). The pinned SDL libraries download on the first start, so the first run needs internet. The compiled shaders and models are in the repository, so nothing needs to be built.
 
 The game renders with Metal on macOS and with Vulkan on Windows and Linux (any GPU driver with Vulkan support). It was developed and tested on macOS with Apple silicon.
 
@@ -79,7 +79,7 @@ For 5,000 bullets the arrays are about 12x faster than one object per bullet. Te
 - [`docs/uml/`](docs/uml/): class diagrams generated from the code.
 
 Stack:
-- Python 3.13 with uv.
+- Python 3.13 or newer, with uv.
 - [PySDL3](https://github.com/Aermoss/PySDL3) for the window, input and audio (SDL3_mixer), and for rendering through the SDL GPU API.
 - NumPy.
 - HLSL shaders, compiled to SPIR-V and Metal Shading Language.

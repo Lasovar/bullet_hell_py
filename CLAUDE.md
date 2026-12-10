@@ -5,7 +5,7 @@ Top-down space bullet hell in Python. Voxel-art 3D models on a 2D gameplay plane
 **Read `docs/PLAN.md` before starting any milestone.** It holds every design decision and the reasoning behind it. Do not reopen a decision there without asking.
 
 ## Stack
-- Python 3.13, managed by **uv** (`pyproject.toml` + `uv.lock`). Never use pip directly.
+- Python 3.13+ (`requires-python = ">=3.13"`; also runs on 3.14), managed by **uv** (`pyproject.toml` + `uv.lock`). Never use pip directly.
 - **PySDL3** (pinned exact version): window, input, audio (SDL3_mixer), SDL GPU API for rendering. SDL binaries are pinned and fetched by `render/sdl3/sdl.py`; always import SDL through that module, never `import sdl3` directly.
 - **SDL GPU backends: Vulkan and Metal only.** No D3D12/DXIL/DXBC anywhere. Create the device with `SPIRV | MSL` formats only; Windows runs on Vulkan.
 - **NumPy** for all bulk data (bullets, particles, instance buffers, matrices).
