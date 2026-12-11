@@ -24,7 +24,7 @@ Status after M8: ABC hierarchies in code are:
 - `Pattern` (`Ring`, `Spiral`, `AimedBurst`, `Converge`, `Petals`, `Wave`).
 - `Enemy` (`Grunt`, `Turret`, `Boss`). `Enemy.step` is a template method around the abstract `update`, and `Boss` holds `Phase`s.
 - `Movement` (`Hover`, `Patrol`, `Still`).
-- `Widget`: `Label` (then `Hint`), `Button` (then `Choice`), `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, and the HUD's `BossBar`, `PowerLevel`, `Banner`.
+- `Widget`: `Label` (then `Hint`), `Button` (then `Choice`), `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, and the HUD's `BossBar`, `PowerLevel`, `StageLabel`, `Banner`.
 - `Audio` (`SDLMixerAudio`, `NullAudio`). Its `play`/`music`/`set_volume` are template methods around abstract backend primitives.
 
 `tools/gen_uml.sh` generates `docs/uml/*.mmd` (the draw.io tidy is still to do). The write-up is `docs/report/design.md`: the objects/arrays split, the hierarchies (a Mermaid diagram of the main ones), and the evidence: `tests/bench_objects.py` (the same bullet work as objects and as arrays) and `tests/bench_pools.py`. `README.md` covers playing, controls, options, screenshots and the developer commands.
@@ -127,7 +127,7 @@ render: background → opaque voxel instances → emissive/bullets → particles
 - `Scene(ABC)` → `GameScene`, `SandboxScene`, `MenuScene` → `TitleScene`, `OptionsScene`, `ScoresScene`, `PauseScene`, `GameOverScene`; `SceneManager` is a stack
 - `Enemy(ABC)` → `Grunt`, `Turret`, `Boss` (`Boss` has `list[Phase]`; each `Phase` has a `Movement(ABC)` → `Hover`, `Patrol`, `Still`)
 - `Pattern(ABC)` → `Ring`, `Spiral`, `AimedBurst`, ... each produces an emitter coroutine
-- `Widget(ABC)` → `Label` → `Hint`, `Button` → `Choice`, `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, HUD `BossBar`/`PowerLevel`/`Banner`
+- `Widget(ABC)` → `Label` → `Hint`, `Button` → `Choice`, `Menu`, `ScoreBoard`, `HealthBar`, `NameField`, HUD `BossBar`/`PowerLevel`/`StageLabel`/`Banner`
 - `Pool` base → `BulletPool`, `ParticlePool`, `ItemPool` (encapsulates arrays; `spawn`, `update`, `kill`, `instance_view`)
 - `Audio(ABC)` → `SDLMixerAudio`, `NullAudio` (template methods: throttling and volumes in the base, mixer calls in the backend)
 
@@ -201,6 +201,7 @@ Touhou 6 / Chicken Invaders style progression:
   - Drops: a grunt drops one power item, plus a score item 35% of the time. A turret drops 2 power, 1 big power (+8) and 4 score items. A boss drops 4, 3 and 16.
   - Items pop up and settle for 20 ticks, then fall. They fly to the ship within 6 units, or all of them while the ship is above 35% of the field's half height (or warping).
   - Score items are worth 100–500, by the ship's height. At full power, power items give 50 points per power point.
+  - Extra ships (extends) at 30,000, 80,000 and 150,000 points, then every 100,000; at most 8 ships (2026-12-10, see Decisions log).
   - Losing a ship costs 16 power and throws 5 items back.
 
 ### Particles
@@ -367,3 +368,7 @@ Each ends with: runs on Mac via `./run.sh`, frame-time numbers reported, course 
   - The bank, lean, pitch and engine flames follow the velocity, not the input, so they show the ship speeding up and slowing down.
   - The playtest bot predicts its own path with the same `steer()`, from its current velocity. Player and novice bots, 3 seeds per level: still no hits on any level.
 - 2026-12-10 (M8, Linux test): Python is no longer pinned to 3.13. `requires-python` and `.python-version` say `>=3.13`, so uv uses any installed 3.13+ (Fedora's RPM uv ships with `python-downloads = "manual"` and only had 3.14, so the exact pin failed). Checked on Fedora with Python 3.14: tests pass, the stress stage holds 180 fps on Vulkan.
+- 2026-12-10 (M8, user request): Score earns extra ships. `World.EXTENDS` = 30,000, 80,000, 150,000, then one every `EXTEND_EVERY` = 100,000; `Player.MAX_LIVES` = 8.
+  - Placed from bot runs of the campaign (player skill, no hits, so the top of what a run scores): 10k when the level 1 boss arrives, 40k / 100k / 180k at the three stage clears, about 185k a loop after that. So a clean run earns its extends at the level 1 boss kill and during the level 2 and 3 boss fights; a weaker run gets them later. The campaign loops without end, so after the table the step is wide (about two a loop) and the ships stop at 8.
+  - Checked once a tick after every point source (kills, phase and clear bonuses, items, grazes); a big bonus can pass several at once. A score passed at 8 ships is spent, not banked, and none brings back a lost last ship.
+  - Feedback: the existing `extend` jingle, and `EXTEND` flashing for 3 s in place of the HUD's stage label (`StageLabel`). Not the banner, which `STAGE CLEAR` overwrites right after a boss kill; not the middle of the second row, which the POWER label reaches on a 4:3 window.

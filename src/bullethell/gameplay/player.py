@@ -65,6 +65,7 @@ class Player:
     SHOT_SPEED = 168.0
     FIRE_EVERY = 4  # ticks between volleys
     LIVES = 3
+    MAX_LIVES = 8  # extra ships earned by score stop here
     INVULNERABLE = 150  # ticks after a hit
     SCALE = 0.3  # world units per voxel
     GLIDE = 6.0  # warp: distance over which the glide home slows down
@@ -189,6 +190,14 @@ class Player:
             self.thrust = 0.5
             self.prev = self._state()
             self.invulnerable = self.INVULNERABLE
+        return True
+
+    def extend(self) -> bool:
+        """An extra ship, earned by score; not once the last one is lost, nor past
+        ``MAX_LIVES``."""
+        if not self.alive or self.lives >= self.MAX_LIVES:
+            return False
+        self.lives += 1
         return True
 
     def visible(self, tick: int) -> bool:

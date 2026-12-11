@@ -51,6 +51,7 @@ class TickEvents:
     fired: bool = False  # the player fired a volley
     items: int = 0  # items collected
     power_up: bool = False  # the shot went up a level
+    extend: bool = False  # the score earned an extra ship
     warp_started: bool = False
     banner: str | None = None  # a banner went up ("STAGE CLEAR", ...)
 
@@ -60,6 +61,7 @@ class TickEvents:
         self.hits = self.graze_points = _NO_POINTS
         self.player_pose = None
         self.fired = self.warp_started = self.power_up = self.boss_break = False
+        self.extend = False
         self.items = 0
         self.cleared = _NO_POINTS
         self.banner = None
@@ -78,6 +80,11 @@ class World:
     GRAZE_POINTS = 20
     DEATH_DELAY = 60  # ticks the world plays on after the last ship is lost, before game over
     CRUISE = 16.8  # world units per second the ship flies forward (the background scroll)
+    #: Scores that earn an extra ship (an "extend"), then one every ``EXTEND_EVERY`` points past
+    #: the last. A clean run passes them around the bosses of levels 1, 2 and 3 (40k, 100k
+    #: and 180k by each stage clear); later loops of the campaign earn about two a loop.
+    EXTENDS = (30_000, 80_000, 150_000)
+    EXTEND_EVERY = 100_000
 
     def __init__(self, seed: int, stage: Stage | None = None, field: Playfield | None = None):
         self.field = field or Playfield()
@@ -101,6 +108,8 @@ class World:
         self.distance = self.prev_distance = 0.0  # flown so far (world units)
         self.banner: tuple[str, int] | None = None  # (text, last tick shown)
         self.died_at: int | None = None  # tick the last ship was lost
+        self.extends = 0  # extend scores passed so far
+        self.extended_at: int | None = None  # tick of the last extra ship (the HUD shows it)
         self._n_enemies = 0  # enemies at the last hitbox sync (homing targets)
 
         # Collision scratch, preallocated (hot-path rule: no allocation per tick).
@@ -167,6 +176,13 @@ class World:
         """Forward speed (world units per second) at a fractional tick: cruise, or warping."""
         return self.CRUISE * self.warp.speed_factor(tick)
 
+    @classmethod
+    def extend_score(cls, n: int) -> int:
+        """The score that earns extra ship ``n`` (from 0)."""
+        if n < len(cls.EXTENDS):
+            return cls.EXTENDS[n]
+        return cls.EXTENDS[-1] + (n - len(cls.EXTENDS) + 1) * cls.EXTEND_EVERY
+
     @property
     def game_over(self) -> bool:
         """The run is over: the last ship was lost ``DEATH_DELAY`` ticks ago (the world plays on
@@ -195,6 +211,7 @@ class World:
         self.items.update(p.x, p.y, attract_all=p.alive and (line or self.warp.active))
         self._collide()
         self._collect_items()
+        self._award_extends()
         for enemy in self.enemies.remove_gone():
             self.scheduler.cancel_owned(enemy)
         if self.banner is not None and self.tick > self.banner[1]:
@@ -349,6 +366,15 @@ class World:
                 self.events.destroyed.append(enemy)
                 self.score += enemy.points
                 self._drop(enemy)
+
+    def _award_extends(self) -> None:
+        """An extra ship for each extend score passed this tick (all the points are in by now:
+        kills, bonuses, items, grazes). A score passed with no room for the ship is spent."""
+        while self.score >= self.extend_score(self.extends):
+            self.extends += 1
+            if self.player.extend():
+                self.events.extend = True
+                self.extended_at = self.tick
 
     # -- items and power -------------------------------------------------------------------------
 

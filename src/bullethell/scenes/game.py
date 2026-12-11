@@ -143,6 +143,8 @@ class GameScene(Scene):
             audio.play("explode_big" if big else "explode")
         if events.player_hit:
             audio.play("death")
+        if events.extend:
+            audio.play("extend")
         if events.warp_started:
             audio.play("warp")
         if events.banner == "STAGE CLEAR":

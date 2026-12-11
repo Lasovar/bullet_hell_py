@@ -1,9 +1,10 @@
 """The in-game HUD, built from widgets that read the world every frame.
 
-Two rows above the field (``HUD_STRIP`` UI pixels): score, stage and hi-score; then the ships
-left, grazes and the power gauge. Inside the top of the field, while a boss is up, its bar:
-name, a diamond per phase still to come, health, and the phase's name. The world's banner
-("STAGE 1-1", "WARNING", ...) in the middle.
+Two rows above the field (``HUD_STRIP`` UI pixels): score, stage (``EXTEND`` flashing in its
+place when the score has just earned a ship) and hi-score; then the ships left, grazes and the
+power gauge. Inside the top of the field, while a boss is up, its bar: name, a diamond per
+phase still to come, health, and the phase's name. The world's banner ("STAGE 1-1", "WARNING",
+...) in the middle.
 """
 
 from __future__ import annotations
@@ -80,7 +81,7 @@ class Hud:
             Label("SCORE", 0.0, ROW1, dx=MARGIN, align=0.0, color=LABEL),
             Label(lambda: f"{w.score:09d}", 0.0, ROW1, dx=MARGIN + 6 * GLYPH_PX, align=0.0,
                   color=VALUE),
-            Label(lambda: f"STAGE {w.loop + 1}-{w.level + 1}", 0.5, ROW1, color=LABEL),
+            StageLabel(w),
             Label(lambda: f"{max(scores.best, w.score):09d}", 1.0, ROW1, dx=right, align=1.0,
                   color=VALUE),
             Label("HI", 1.0, ROW1, dx=right - 10 * GLYPH_PX, align=1.0, color=LABEL),
@@ -116,6 +117,25 @@ class PowerLevel(Widget):
         full = self.world.power >= P.MAX_POWER
         text, color = ("MAX", pulse(POWER_COLOR, time, rate=6.0)) if full else (f"L{level}", VALUE)
         canvas.text(text, canvas.x(self.x, self.dx), self.y, color=color, align=self.align)
+
+
+class StageLabel(Widget):
+    """The stage (``STAGE 1-2``); for a while after the score earns a ship, ``EXTEND`` flashes in
+    its place (the one spot of the strip with room at any window shape)."""
+
+    EXTEND_SHOWN = 180  # ticks
+
+    def __init__(self, world: World) -> None:
+        super().__init__(0.5, ROW1)
+        self.world = world
+
+    def draw(self, canvas: Canvas, time: float) -> None:
+        w, x = self.world, canvas.x(self.x)
+        if w.extended_at is not None and w.tick - w.extended_at < self.EXTEND_SHOWN:
+            if int(time * 8.0) % 2 == 0:
+                canvas.text("EXTEND", x, self.y, color=SHIP_COLOR, align=0.5)
+            return
+        canvas.text(f"STAGE {w.loop + 1}-{w.level + 1}", x, self.y, color=LABEL, align=0.5)
 
 
 class Banner(Widget):

@@ -5,7 +5,7 @@ from bullethell.gameplay import power as P
 from bullethell.gameplay.enemies import Boss
 from bullethell.render.text import POWER, SHIP
 from bullethell.scenes.game import GameScene
-from bullethell.ui.hud import ships
+from bullethell.ui.hud import StageLabel, ships
 from test_boss import small_boss
 from test_game_scene import FakeRenderer, make_services
 
@@ -54,3 +54,27 @@ def test_a_boss_gets_a_health_bar_and_the_banner_warns() -> None:
 def test_many_ships_show_as_a_count() -> None:
     assert ships(3) == SHIP * 3 and ships(0) == ""
     assert ships(99) == f"{SHIP}x99" and len(ships(12)) <= 5
+
+
+def test_an_extra_ship_flashes_extend_in_place_of_the_stage_for_a_while() -> None:
+    renderer = FakeRenderer()
+    services = make_services(renderer)
+    scene = GameScene(services, "stage1")
+    services.scenes.push(scene)
+    services.scenes.apply_pending()
+    world = scene.world
+    assert "EXTEND" not in hud_text(renderer, services)
+    world.score = world.EXTENDS[0]
+    world.step(IDLE)
+    world.banner = None  # the opening "STAGE 1-1" banner, not the label
+    assert SHIP * 4 in hud_text(renderer, services)
+    seen = set()
+    for _ in range(StageLabel.EXTEND_SHOWN - 1):
+        world.step(IDLE)
+        text = hud_text(renderer, services)
+        assert "STAGE 1-1" not in text
+        seen.add("EXTEND" in text)
+    assert seen == {True, False}  # it flashes
+    world.step(IDLE)
+    text = hud_text(renderer, services)
+    assert "EXTEND" not in text and "STAGE 1-1" in text

@@ -37,7 +37,7 @@ The stick moves the ship at full speed wherever it points; focus is the slow mod
 - **Power up.** Destroyed enemies drop P items (power) and star items (score). Power adds shot streams, then teal homing shots. Homing shots go for enemies off to the side, which your main shot cannot reach. Losing a ship costs some power.
 - **Collect.** Fly up into the top third of the field and every item on screen flies to you. Score items are worth more the higher you catch them.
 - **Bosses.** Each level ends with a boss fought in phases. Breaking a phase clears the screen and scores a bonus.
-- **Lives.** You have three ships. The best ten scores are kept with a three-letter name.
+- **Lives.** You start with three ships. Score earns more: at 30,000, 80,000 and 150,000 points, then every 100,000 (up to eight ships). The best ten scores are kept with a three-letter name.
 
 High scores and options are saved per user:
 - macOS: `~/Library/Application Support/bullet_hell_py/`

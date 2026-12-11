@@ -153,3 +153,54 @@ def test_patterns_fired_from_a_point_outlive_nothing() -> None:
     world.fire(Point(0.0, 0.0), Ring(count=4, bursts=1))
     world.step(InputState({}))
     assert world.scheduler.tasks == []  # one burst, then the script ends
+
+
+def test_extend_scores_follow_the_table_then_a_fixed_step() -> None:
+    first = [World.extend_score(n) for n in range(len(World.EXTENDS) + 2)]
+    last = World.EXTENDS[-1]
+    assert first == [*World.EXTENDS, last + World.EXTEND_EVERY, last + 2 * World.EXTEND_EVERY]
+
+
+def test_passing_an_extend_score_earns_one_ship_once() -> None:
+    world, idle = World(1), InputState({})
+    p = world.player
+    world.score = World.EXTENDS[0] - 1
+    world.step(idle)
+    assert p.lives == Player.LIVES and not world.events.extend
+    world.score += 1
+    world.step(idle)
+    assert p.lives == Player.LIVES + 1 and world.events.extend
+    assert world.extended_at == world.tick
+    world.step(idle)
+    assert p.lives == Player.LIVES + 1 and not world.events.extend
+
+
+def test_a_big_bonus_can_pass_several_extend_scores_at_once() -> None:
+    world = World(1)
+    world.score = World.EXTENDS[1]
+    world.step(InputState({}))
+    assert world.player.lives == Player.LIVES + 2 and world.extends == 2
+
+
+def test_extends_stop_at_the_most_ships_and_the_spent_score_is_not_banked() -> None:
+    world, idle = World(1), InputState({})
+    p = world.player
+    p.lives = Player.MAX_LIVES
+    world.score = World.EXTENDS[0]
+    world.step(idle)
+    assert p.lives == Player.MAX_LIVES and not world.events.extend and world.extends == 1
+    p.lives -= 1
+    world.step(idle)
+    assert p.lives == Player.MAX_LIVES - 1  # that extend is gone; the next one is still ahead
+
+
+def test_no_extend_brings_back_a_lost_last_ship() -> None:
+    world, idle = World(1), InputState({})
+    p = world.player
+    p.lives = 1
+    bullet_at(world, p.x, p.hit_y)
+    world.step(idle)
+    assert not p.alive
+    world.score = World.EXTENDS[0]
+    world.step(idle)
+    assert not p.alive and not world.events.extend

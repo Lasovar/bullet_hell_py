@@ -73,6 +73,9 @@ def test_the_game_sounds_its_events_and_plays_the_level_song() -> None:
             break
     assert audio.song == "violet"
     assert {"shot", "hit", "explode"} <= set(audio.played)
+    scene.world.score = scene.world.EXTENDS[0]
+    services.scenes.update(shoot)
+    assert "extend" in audio.played
     services.scenes.update(press(Action.PAUSE))
     assert isinstance(services.scenes.top, PauseScene) and audio.music_paused
     assert audio.played[-1] == "pause"

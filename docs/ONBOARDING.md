@@ -227,7 +227,7 @@ Destroyed enemies get score, item drops, a voxel shatter, sparks, sound, shake a
 ### 5.9 Scenes and UI
 [`scenes/scene.py`](../src/bullethell/scenes/scene.py): `Scene` is abstract (`update`, `render`); `SceneManager` is a stack (`push`, `pop`, `replace`). A scene that `draws_below` (pause, options) draws over the one under it; one that `blocks_update` freezes it. `MenuScene` adds widgets and a menu; title, options, scores, pause and game over derive from it.
 
-[`ui/widget.py`](../src/bullethell/ui/widget.py): `Widget` is abstract (`draw`, `handle`); `Label` (and `Hint`, the controls line), `Button` (and `Choice`), `Menu`, `ScoreBoard`, `HealthBar`, `NameField`; the HUD's `BossBar`, `PowerLevel`, `Banner` are in [`ui/hud.py`](../src/bullethell/ui/hud.py).
+[`ui/widget.py`](../src/bullethell/ui/widget.py): `Widget` is abstract (`draw`, `handle`); `Label` (and `Hint`, the controls line), `Button` (and `Choice`), `Menu`, `ScoreBoard`, `HealthBar`, `NameField`; the HUD's `BossBar`, `PowerLevel`, `StageLabel`, `Banner` are in [`ui/hud.py`](../src/bullethell/ui/hud.py).
 
 ### 5.10 Input and gamepads
 [`core/input.py`](../src/bullethell/core/input.py): keys and gamepad buttons map to `Action`s (LEFT, SHOOT, FOCUS, PAUSE, CONFIRM, BACK, ...); scenes only ever ask about actions. An action is held while any of its sources is down. `pressed` is true for exactly one tick, even if the key was tapped between ticks.

@@ -123,10 +123,10 @@ classDiagram
     HORIZON : int
     NEAR : float
     SAFE : float
+    goal_x : ndarray
+    goal_y : ndarray
     last : int
     moves
-    offset_x
-    offset_y
     skill
     steps
     target_x : NoneType, float | None
@@ -848,8 +848,10 @@ classDiagram
   }
   style PipelineLibrary fill:#EEDD88
   class Player {
+    ACCEL_TIME : float
     BANK : float
     BODY : float
+    DECEL_TIME : float
     EASE : float
     FIRE_EVERY : int
     FOCUS_SPEED : float
@@ -860,6 +862,7 @@ classDiagram
     INVULNERABLE : int
     LEAN : float
     LIVES : int
+    MAX_LIVES : int
     PITCH : float
     SCALE : float
     SHOT_SPEED : float
@@ -879,10 +882,14 @@ classDiagram
     roll : float
     spawn_point : tuple
     thrust : float
+    vx : float
+    vy : float
     x : float
     y
+    extend() bool
     hit() bool
     pose(alpha: float) tuple[float, ...]
+    rates() tuple[float, float]
     update(input: InputState, world: World) None
     visible(tick: int) bool
   }
@@ -1297,6 +1304,12 @@ classDiagram
     run(e: Emitter) Script
   }
   style Spiral fill:#AAAA00
+  class StageLabel {
+    EXTEND_SHOWN : int
+    world
+    draw(canvas: Canvas, time: float) None
+  }
+  style StageLabel fill:#DDDDDD
   class Still {
     offset(t: int) tuple[float, float]
   }
@@ -1333,6 +1346,7 @@ classDiagram
     boss_break : bool
     cleared : ndarray
     destroyed : list[Enemy]
+    extend : bool
     fired : bool
     graze_points : ndarray
     grazes : int
@@ -1513,6 +1527,8 @@ classDiagram
     DEATH_DELAY : int
     DROP_POP : float
     ENEMIES : int
+    EXTENDS : tuple
+    EXTEND_EVERY : int
     GRAZE_POINTS : int
     ITEMS : int
     POINT_HIGH : int
@@ -1525,6 +1541,8 @@ classDiagram
     distance : float
     enemies
     events
+    extended_at : int | None
+    extends : int
     field
     game_over : bool
     grazes : int
@@ -1545,6 +1563,7 @@ classDiagram
     warp
     clear_bullets() None
     emitter(anchor: Anchor) Emitter
+    extend_score(n: int) int
     fire(anchor: Anchor, pattern: Pattern) Task
     run(script: Script, owner: object | None) Task
     show_banner(text: str, ticks: int) None
@@ -1633,6 +1652,7 @@ classDiagram
   Banner --|> Widget
   BossBar --|> Widget
   PowerLevel --|> Widget
+  StageLabel --|> Widget
   Button --|> Widget
   Choice --|> Button
   HealthBar --|> Widget
@@ -1735,6 +1755,7 @@ classDiagram
   World --o BossBar : world
   World --o Hud : world
   World --o PowerLevel : world
+  World --o StageLabel : world
   PostEffect --o PostChain : effects
   Renderer --o MeshLibrary : renderer
   Renderer --o Canvas : renderer
